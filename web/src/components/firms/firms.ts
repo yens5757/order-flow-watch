@@ -142,7 +142,7 @@ export function fieldOf(rows: FirmRow[], scale: FirmRow[] = rows): Field {
   const has = rows.filter((r) => r.cust != null);
   const drawn = has.filter((r) => inClip(r.cust));
   const vs = scale.map((r) => r.cust).filter(inClip);
-  // the axis: 0% (the fair price) always in view, a little room past the extremes, gridlines at round steps
+  // the axis: 0% (the midpoint) always in view, a little room past the extremes, gridlines at round steps
   const lo = Math.min(-10, Math.floor(Math.min(0, ...vs) / 10) * 10);
   const hi = Math.max(lo + 60, Math.ceil(Math.max(0, ...vs) / 10) * 10);
   const span = hi - lo;

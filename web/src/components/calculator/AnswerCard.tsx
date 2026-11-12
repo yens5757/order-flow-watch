@@ -55,7 +55,7 @@ export function AnswerCard({ d, lines, ranked, me, pick, inp, onPick }: {
               {r.label}
               {r.key === "spread" && (
                 <Info topic="trade prices">
-                  What {me.short}'s customers paid above the fair price, the midpoint of the best buy and sell quotes, on orders this
+                  What {me.short}'s customers paid above the midpoint of the best buy and sell quotes on orders this
                   size: from its SEC Rule 605 report for {month}, times what you trade in a year.
                 </Info>
               )}

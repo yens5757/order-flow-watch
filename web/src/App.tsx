@@ -134,7 +134,7 @@ function internalPath(a: HTMLAnchorElement): string | null {
 export default function App({ data }: { data: Data }) {
   const [loc, setLoc] = useState<Loc>(readLocation);
   const shown = useRef<Loc>(loc);
-  // a link into another page's section (how-we-measure/#fair-price): set on the way, used once that page has rendered
+  // a link into another page's section (how-we-measure/#midpoint): set on the way, used once that page has rendered
   const jump = useRef(false);
 
   // the app has rendered: a page opened with a query (calculator/?…) can show its own figures now (index.html marked it)

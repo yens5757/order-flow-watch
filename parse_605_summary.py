@@ -84,7 +84,12 @@ def main():
 
     loaded, log = [], []
     for path, folder_firm, file_id, month in find_summary_files():
-        header = read_header(path)
+        try:
+            header = read_header(path)
+        except (StopIteration, UnicodeDecodeError, OSError, csv.Error) as e:  # empty or unreadable: skip, don't stop the run
+            log.append((str(path), folder_firm, month, "SKIPPED", f"unreadable ({type(e).__name__})", 0))
+            print(f"SKIP  {path}: unreadable ({type(e).__name__})")
+            continue
         if sorted(header) != sorted(EXPECTED):  # same columns in any order: the load below selects by name
             missing = [c for c in EXPECTED if c not in header]
             extra = [c for c in header if c not in EXPECTED]

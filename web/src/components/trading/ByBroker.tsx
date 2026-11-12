@@ -12,7 +12,7 @@ import type { Option } from "../../charts/EChart";
 import { EChart } from "../../charts/EChart";
 import { base, tip, tooltip } from "../../charts/kit";
 import { lines, stackedColumns } from "../../charts/options";
-import { isExchange, money } from "../../lib/broker";
+import { andList, isFeeVenue, money } from "../../lib/broker";
 import { execKey, files606, SP_LABEL, type Data, type Filters, type Firm } from "../../lib/data";
 import { cents, dollars, DOT, monthLong, pct, quarterLong, quarterShort } from "../../lib/format";
 import type { Tokens } from "../../lib/theme";
@@ -94,7 +94,7 @@ export function ByBroker({ d, f, firm, slot }: { d: Data; f: Filters; firm: Firm
   // at a venue that isn't an exchange; at an exchange, what it pays is the exchange's fees. "Other" answers for the
   // venues in it that are below zero
   const below = slices.filter((s) => s.cph != null && s.cph <= -0.05).flatMap((s) => s.of.filter((v) => v.cph != null && v.cph < 0));
-  const toFirm = below.some((v) => !isExchange(v.venue)), toExchange = below.some((v) => isExchange(v.venue));
+  const toFirm = below.some((v) => !isFeeVenue(firm.crd, v.venue)), toExchange = below.some((v) => isFeeVenue(firm.crd, v.venue));
   const belowNote = !below.length ? null
     : `Below zero: ${firm.short} pays ${toFirm && toExchange ? "the trading firm or, at an exchange, its fees" : toFirm ? "the trading firm" : "the exchange's fees"}.`;
   const firstMonth = monthLong(d.meta.months[0] ?? d.meta.month);
@@ -106,6 +106,15 @@ export function ByBroker({ d, f, firm, slot }: { d: Data; f: Filters; firm: Firm
   const qs = d.meta.quarters;
   const hist = qs.map((q) => (firm.crd ? d.pay.get(`${firm.crd}|${q}|${f.sp}`)?.[f.ot] ?? null : null));
   const known = hist.filter((v): v is number => v != null);
+  // quarters whose filing is shown with its signs corrected (meta.signFixed), for the rate (this stock group) and the dollars
+  const signQs = (segs: string[]) => new Set((d.meta.signFixed ?? []).filter(([id, , s]) => id === firm.id && segs.includes(s ?? "")).map((x) => x[1]));
+  const rateFixed = signQs([f.sp === "Y" ? "SP500" : "OtherStocks"]), usdFixed = signQs(["SP500", "OtherStocks", "Options"]);
+  const fixedNote = (qs: Set<string>) => `* ${firm.short}'s ${andList([...qs].sort().map(quarterLong))} ${qs.size > 1 ? "reports show" : "report shows"} these payments below zero, against ${qs.size > 1 ? "their" : "its"} own text: shown corrected.`;
+  // a quarter it filed whose report names venues for almost none of these orders: no rate (build_site.py MIN_LISTED)
+  const filedQ = (q: string) => {
+    const listed = d.payListed.get(`${firm.crd}|${q}|${f.sp}`)?.[f.ot];
+    return listed != null ? listed > 0 : d.venues.some((v) => v.crd === firm.crd && v.q === q && v.sp === f.sp && (v.share[f.ot] ?? 0) > 0);
+  };
   const anchor = { min: known.some((v) => v < 0) ? undefined : 0, max: known.some((v) => v > 0) ? undefined : 0 };
   const rateFmt = (v: number) => `${v < 0 ? "−" : ""}${Number.isInteger(v) ? Math.abs(v) : Math.abs(v).toFixed(1)}¢`;
   // the series colours name trading firms on this page (the ring above, the off-exchange lines), so the rate is drawn in ink
@@ -120,13 +129,16 @@ export function ByBroker({ d, f, firm, slot }: { d: Data; f: Filters; firm: Firm
   const segs = [["SP500", "S&P 500", 0], ["OtherStocks", "Other stocks", 1], ["Options", "Options", 2]] as const;
   const usd = segs.map(([k, name, i]) => ({
     name, color: t.ramp[i], css: `var(--ramp-${i + 1})`,
-    values: qs.map((q) => d.usd.filter((u) => u.crd === firm.crd && u.q === q && u.seg === k).reduce((a, u) => a + Math.max(0, u.usd), 0)),
+    values: qs.map((q) => d.usd.filter((u) => u.crd === firm.crd && u.q === q && u.seg === k).reduce((a, u) => a + Math.max(0, u.firms), 0)),
   }));
   const usdTotal = usd.reduce((a, s) => a + s.values.reduce((x, y) => x + y, 0), 0);
   // money out goes to a trading firm only when a trading firm's own rate was below zero (Cash App → Virtu, lib/broker.ts
   // payment); otherwise what it pays is exchange fees
   const paysOut = d.usd.some((u) => u.crd === firm.crd && u.usd < 0);
-  const paysFirm = d.venues.some((v) => v.crd === firm.crd && !isExchange(v.venue) && [v.cph.M, v.cph.ML].some((c) => c != null && c < 0));
+  // what exchanges paid it in rebates, net of their fees, over the same quarters: not payment for order flow, so it is
+  // kept out of the chart and said in one line when it is more than a fifth of what the trading firms paid
+  const rebates = d.usd.filter((u) => u.crd === firm.crd).reduce((a, u) => a + (u.usd - u.firms), 0);
+  const paysFirm = d.venues.some((v) => v.crd === firm.crd && !isFeeVenue(firm.crd, v.venue) && [v.cph.M, v.cph.ML].some((c) => c != null && c < 0));
   const usdChart = useMemo(() => ({
     ...stackedColumns(t, qs.map(quarterShort), usd, dollars),
     legend: { show: false }, // the key is HTML above the chart
@@ -134,14 +146,14 @@ export function ByBroker({ d, f, firm, slot }: { d: Data; f: Filters; firm: Firm
   }), [t, firm, f]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!has606) {
-    return <Empty>{firm.short} files no payment report of its own (another firm routes its orders).</Empty>;
+    return <Empty>{firm.short} files no payment report of its own (another firm likely routes its orders).</Empty>;
   }
   const scope = `${SP_LABEL[f.sp]}${DOT}${f.ot === "M" ? "market" : "marketable limit"} orders`;
   return (
     <div className="tf-parts">
       <div className="tf-part tf-where">
         <h3>Where its orders go</h3>
-        <p className="tf-sub">By trading firm{DOT}{scope}{DOT}{quarterName(routeQ)}{late && ", the latest it has filed"}</p>
+        <p className="tf-sub">By trading firm{DOT}{scope}{DOT}{quarterName(routeQ)}{late && ", the latest published"}</p>
         {slices.length ? (
           <div className="tf-ring">
             <div className="tf-ring-chart"><EChart option={routing} height={232} label={`Where ${firm.short}'s orders go, ${quarterLong(routeQ)}`} /></div>
@@ -185,20 +197,30 @@ export function ByBroker({ d, f, firm, slot }: { d: Data; f: Filters; firm: Firm
           <>
             <EChart option={histChart} height={260} label={`${firm.short}'s payment rate per quarter`} />
             <ChartTable caption={`${firm.short}'s payment rate per quarter`} head={["Quarter", "Paid per 100 shares"]}
-              rows={qs.map((q, i) => [quarterLong(q), hist[i] == null ? NA : cents(hist[i])])} />
+              rows={qs.map((q, i) => [quarterLong(q), hist[i] == null ? (filedQ(q) ? "Not shown" : NA) : `${cents(hist[i])}${rateFixed.has(q) ? "*" : ""}`])} />
+            {qs.some((q, i) => hist[i] == null && filedQ(q)) && (
+              <p className="tf-sub">Not shown: its report for that quarter doesn't name the firms that got these orders.</p>
+            )}
+            {rateFixed.size > 0 && <p className="tf-sub">{fixedNote(rateFixed)}</p>}
           </>
         ) : <Empty>No rate reported.</Empty>}
       </div>
 
       <div className="tf-part">
-        <h3>Paid, by type of trade</h3>
-        <p className="tf-sub">Dollars per quarter ({RULE_606})</p>
+        <h3>Paid by trading firms, by type of trade</h3>
+        <p className="tf-sub">Dollars per quarter, from the venues its report lists ({RULE_606})</p>
         {usdTotal > 0 ? (
           <>
             <Legend items={usd.map((s) => ({ color: s.css, label: s.name }))} />
             <EChart option={usdChart} height={260} label={`Payments to ${firm.short} per quarter`} />
-            <ChartTable caption={`Payments to ${firm.short} per quarter, in dollars`} head={["Quarter", ...usd.map((s) => s.name), "Total"]}
-              rows={qs.map((q, i) => [quarterLong(q), ...usd.map((s) => dollars(s.values[i])), dollars(usd.reduce((a, s) => a + s.values[i], 0))])} />
+            {rebates > usdTotal / 5 && (
+              <p className="tf-sub">Exchanges also paid {firm.short} {dollars(rebates)} in rebates, net of their fees, over these quarters; they are kept apart from what trading firms paid.</p>
+            )}
+            <ChartTable caption={`Payments to ${firm.short} by trading firms per quarter, in dollars`} head={["Quarter", ...usd.map((s) => s.name), "All three"]}
+              rows={qs.map((q, i) => [`${quarterLong(q)}${usdFixed.has(q) ? "*" : ""}`, ...(d.usd.some((u) => u.crd === firm.crd && u.q === q)
+                ? [...usd.map((s) => dollars(s.values[i])), dollars(usd.reduce((a, s) => a + s.values[i], 0))]
+                : usd.map(() => "Not filed").concat("Not filed"))])} />
+            {usdFixed.size > 0 && <p className="tf-sub">{fixedNote(usdFixed)}</p>}
           </>
         ) : <Empty>{!paysOut ? "No dollar amounts reported."
           : `${firm.short} pays ${paysFirm ? "its trading firm" : "exchange fees"} rather than being paid, so it received nothing.`}</Empty>}

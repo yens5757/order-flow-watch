@@ -1,4 +1,6 @@
 /** A percentage with a proper minus sign: 30.8%, −2.8% (never "−0.0%"). */
+/** A rate as the broker publishes it: two decimals, three when it has three (5.25%, 11.575%), never rounded away. */
+export const rate = (v: number) => pct(v, Math.min(3, Math.max(2, (String(v).split(".")[1] ?? "").length)));
 export const pct = (v: number | null | undefined, d = 0) =>
   (v == null || Number.isNaN(v) ? "–" : `${v < 0 && Number(Math.abs(v).toFixed(d)) !== 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`);
 export const signed = (v: number | null | undefined, d = 1, unit = "") =>

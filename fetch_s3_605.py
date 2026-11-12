@@ -103,6 +103,11 @@ def list_dir(url):
     return entries
 
 
+_now = datetime.now()
+_y, _m = (_now.year, _now.month - 3) if _now.month > 3 else (_now.year - 1, _now.month + 9)
+RECHECK_FROM = f"{_y}{_m:02d}"  # report months from three months ago are checked for corrections
+
+
 def republished(url, path, modified):
     """True if the firm has uploaded a different file under this name since we downloaded it."""
     if modified is None:
@@ -139,7 +144,10 @@ def crawl(url, dest, since, summary_only=False, from_month=None):
         if from_month and (not m or m.group(1) < from_month):
             continue
         target = dest / name
-        if target.exists() and not republished(full, target, modified):
+        # a report is re-checked for a correction only while it is recent: firms re-date every file in a folder when they
+        # post a month, and a HEAD (with a pause) for each would grow by ~180 files a month until the weekly job timed out
+        recent = not m or m.group(1) >= RECHECK_FROM
+        if target.exists() and (not recent or not republished(full, target, modified)):
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         print(f"  {'corrected, downloading again' if target.exists() else 'downloading'} {full}")

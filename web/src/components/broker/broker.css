@@ -125,11 +125,11 @@ html.js .bp-def-note:not(.open) { display: none; }
   .bp-tbl .c-nm { white-space: nowrap; }
 }
 .bp-tbl .c-pr { font-weight: 700; }
-/* a price below the fair price says so in a word, lighter than the figure (Here row included); in a narrow column the
+/* a price below the midpoint says so in a word, lighter than the figure (Here row included); in a narrow column the
    word drops under the figure rather than widening the table */
 .bp-tbl .c-pr { white-space: normal; }
-.bp-tbl .c-pr .fair-a { white-space: nowrap; }
-.bp-tbl .c-pr .fair-w { font-weight: 500; color: var(--ink-2); }
+.bp-tbl .c-pr .mid-a { white-space: nowrap; }
+.bp-tbl .c-pr .mid-w { font-weight: 500; color: var(--ink-2); }
 .bp-tbl .c-lm, .bp-tbl .c-pd { color: var(--ink-2); }
 .bp-tbl .c-pd .word { font-weight: 500; }
 /* who a broker that pays is paying: "Pays $0.07" over "to its trading firm" (or "in exchange fees") in the label size */
@@ -229,7 +229,7 @@ html.js .bp-where:not(.all) .bp-fn.far { display: none; }
 @media (max-width: 374px) {
   .bp-tbl .c-pd { grid-column: 2 / -1; grid-row: 3; text-align: left; }
   /* "below" under its figure, so the name and "Last month" keep the width */
-  .bp-tbl .c-pr .fair-w { display: block; }
+  .bp-tbl .c-pr .mid-w { display: block; }
 }
 
 /* a forced-colours theme drops fills: the broker's own row keeps an outline (the scale's own rules are in scale.css) */

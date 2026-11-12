@@ -1,5 +1,5 @@
 // The numbers and words of a comparison page, generated from the data. Pure (no window, no React), so the pre-render and
-// the browser state the same answer. One price measure, as on the broker pages: dollars paid above the fair price per
+// the browser state the same answer. One price measure, as on the broker pages: dollars paid above the midpoint per
 // $10,000 traded (Metric.cost10k), compared on the cents each page shows.
 import { cents, money, SP_GAP, type Place } from "../../lib/broker";
 import { brokerRows, type Data, type Fee, type FeeKey, type Filters, type Firm, type Metric, type Ot, type Sp } from "../../lib/data";
@@ -22,8 +22,8 @@ export const stocksWord = (sp: Sp) => (sp === "Y" ? `S&P${SP_GAP}500 stocks` : "
 export const ordersWord = (ot: Ot) => (ot === "M" ? "market orders" : "marketable limit orders");
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Where a price sits against the fair price, on the cents shown. */
-export const sideOf = (v: number) => (cents(v) > 0 ? "above the fair price" : cents(v) < 0 ? "below the fair price" : "at the fair price");
+/** Where a price sits against the midpoint, on the cents shown. */
+export const sideOf = (v: number) => (cents(v) > 0 ? "above the midpoint" : cents(v) < 0 ? "below the midpoint" : "at the midpoint");
 
 /** Whether a firm published any price report for a month (so a missing figure means "not for these orders", not "no report"). */
 export const reported = (d: Data, id: string, month: string) => {
@@ -34,7 +34,7 @@ export const reported = (d: Data, id: string, month: string) => {
 /** What a missing price says: "Fidelity hasn't published a September 2026 price report yet" or, when it has one without
  *  these orders, "Fidelity's September 2026 report has no figure for these orders". */
 export const noPrice = (d: Data, F: Firm, month: string, monthName: string) =>
-  reported(d, F.id, month) ? `${F.short}'s ${monthName} report has no figure for these orders` : `${F.short} hasn't published a ${monthName} price report yet`;
+  reported(d, F.id, month) ? `${F.short}'s ${monthName} report has no figure for these orders` : `${F.short}'s ${monthName} price report isn't on this site`;
 
 /** The answer card's lead when a price is missing, as whole sentences: one for both brokers when the reason is the same
  *  ("Cash App's and eToro's September 2026 reports have no figure for these orders."), each name as the broker writes it
@@ -43,7 +43,7 @@ export function noPrices(d: Data, firms: Firm[], month: string, monthName: strin
   if (firms.length === 2) {
     const [a, b] = firms.map((F) => reported(d, F.id, month));
     if (a && b) return `${firms[0].short}'s and ${firms[1].short}'s ${monthName} reports have no figure for these orders.`;
-    if (!a && !b) return `${firms[0].short} and ${firms[1].short} haven't published a ${monthName} price report yet.`;
+    if (!a && !b) return `${firms[0].short}'s and ${firms[1].short}'s ${monthName} price reports aren't on this site.`;
   }
   return firms.map((F) => `${noPrice(d, F, month, monthName)}.`).join(" ");
 }

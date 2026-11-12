@@ -10,7 +10,7 @@
 // The card is the site's own world (DESIGN.md): the sage ground, a white card, Figtree from the site's own package
 // (embedded, so it renders offline; system fonts if node_modules is missing), ink and secondary ink, every broker on
 // one neutral rail with an ink dot and the typical broker's tick, "below" in words, no colour for good or bad.
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +25,7 @@ const TAGLINE = "Broker comparison with nothing to sell";
 const SITE_URL = process.env.VITE_SITE_URL || "https://fillsandfees.com/";
 const HOST = SITE_URL.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
-// $ above the fair (midpoint) price per $10,000 traded, S&P 500 market orders under $200k, September 2026 prices
+// $ above the midpoint per $10,000 traded, S&P 500 market orders under $200k, September 2026 prices
 const FALLBACK = {
   month: "202609", brokers: 25, median: 0.96,
   groups: [[["Fidelity", -0.09], ["J.P. Morgan", -0.08], ["Vanguard", 0.04]], [["Robinhood", 0.82], ["Webull", 1.02]], [["Cash App", 1.73], ["eToro", 1.77]]],
@@ -75,7 +75,7 @@ const shown = card.groups.flat().map((x) => x[1]);
 const lo = Math.min(0, ...shown), hi = Math.max(...shown, card.median);
 const at = (v) => ((100 * (v - lo)) / (hi - lo)).toFixed(2);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-// as on the site: a price below the fair price says so in words, never with a minus sign
+// as on the site: a price below the midpoint says so in words, never with a minus sign
 const usd = (v) => `$${Math.abs(v).toFixed(2)}${v < -0.005 ? "<small> below</small>" : ""}`;
 const row = ([name, v]) =>
   `<div class="row"><span class="n">${esc(name)}</span><span class="rail"><i class="dot" style="left:${at(v)}%"></i></span><span class="v">${usd(v)}</span></div>`;
@@ -127,7 +127,7 @@ const html = `<!doctype html>
     </div>
     <div class="card">
       <div class="ct">Extra cost per $10,000 traded</div>
-      <div class="cs">Above the fair price &middot; S&amp;P 500 stocks &middot; market orders</div>
+      <div class="cs">Above the midpoint &middot; S&amp;P 500 stocks &middot; market orders</div>
       <div class="rows">
         <div class="typ"><span>Typical <b>$${card.median.toFixed(2)}</b></span></div>
         ${rows}
@@ -155,4 +155,6 @@ try {
 } finally {
   await browser.close();
 }
+// the month the card shows, so reminders.py can say when the site has moved on
+writeFileSync(resolve(web, "public/og.json"), JSON.stringify({ month: card.month }) + "\n");
 console.log(`wrote ${OUT.join(" and ")}: ${card.groups.flat().length} of ${card.brokers} brokers, ${monthLabel} prices`);

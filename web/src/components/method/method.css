@@ -94,19 +94,19 @@
 .mx-sp { margin: 26px 0 0; }
 .mx-sp-rail { position: relative; height: 62px; }
 .mx-sp-track { position: absolute; left: 0; right: 0; top: 41px; height: 8px; border-radius: 999px; background: var(--track); }
-/* the stretch from the fair price to the buy: what the trade paid */
+/* the stretch from the midpoint to the buy: what the trade paid */
 .mx-sp-paid { position: absolute; left: 50%; width: 16.667%; top: 41px; height: 8px; background: var(--ink-2); }
 .mx-sp-end { position: absolute; left: 0; top: 40px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--mark); box-shadow: 0 0 0 2px var(--surface); }
 .mx-sp-end.r { left: 100%; }
-.mx-sp-fair { position: absolute; left: 50%; top: 34px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: var(--mark); box-shadow: 0 0 0 2px var(--surface); }
+.mx-sp-tick { position: absolute; left: 50%; top: 34px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: var(--mark); box-shadow: 0 0 0 2px var(--surface); }
 .mx-sp-you {
   position: absolute; left: 66.667%; top: 34px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%;
   background: var(--ink); box-shadow: 0 0 0 3px var(--surface), 0 3px 8px rgb(16 40 34 / .25);
 }
 .mx-sp-you-l { position: absolute; left: 66.667%; top: 6px; transform: translateX(-50%); white-space: nowrap; line-height: 1.2; font-weight: 700; }
 .mx-sp-mid { position: relative; height: 1.6rem; margin-top: 4px; }
-.mx-sp-fair-l { position: absolute; left: 50%; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-1); color: var(--ink-2); }
-.mx-sp-fair-l b { font-size: var(--fs-2); color: var(--ink); font-variant-numeric: tabular-nums; }
+.mx-sp-tick-l { position: absolute; left: 50%; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--fs-1); color: var(--ink-2); }
+.mx-sp-tick-l b { font-size: var(--fs-2); color: var(--ink); font-variant-numeric: tabular-nums; }
 .mx-sp-ends { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; }
 .mx-sp-lab { max-width: 48%; font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .mx-sp-lab small { display: block; font-size: var(--fs-1); font-weight: 500; color: var(--ink-2); }
@@ -267,7 +267,7 @@ html:not(.js) .mx-sb { margin-top: 28px; }
   .mx-sp, .mx-plot, .mx-key { forced-color-adjust: none; }
   .mx-sp-track, .mx-plot::before { background: GrayText; }
   .mx-sp-paid, .mx-ci, .mx-key-ci { background: CanvasText; }
-  .mx-sp-end, .mx-sp-fair, .mx-zero, .mx-key-zero { background: CanvasText; box-shadow: none; }
+  .mx-sp-end, .mx-sp-tick, .mx-zero, .mx-key-zero { background: CanvasText; box-shadow: none; }
   .mx-sp-you, .mx-dot, .mx-key-dot { background: Highlight; box-shadow: none; }
   .mx-sp, .mx-sp *, .mx-key { color: CanvasText; }
   .mx-toc a[aria-current] { outline: 2px solid CanvasText; outline-offset: -2px; }

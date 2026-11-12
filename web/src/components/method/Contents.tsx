@@ -10,7 +10,7 @@ import { Icon } from "../ui";
 /** Every section's anchor and heading, in page order: the contents and the cards' own headings read the same words. */
 export const SECTIONS = [
   { id: "sources", title: "Where the numbers come from" },
-  { id: "fair-price", title: "What “above the fair price” means" },
+  { id: "midpoint", title: "What “above the midpoint” means" },
   { id: "same-stocks", title: "Same stocks and order sizes" },
   { id: "payments", title: "What brokers are paid" },
   { id: "fees", title: "Fees" },

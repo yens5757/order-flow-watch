@@ -110,6 +110,9 @@ def main():
             shutil.rmtree(RAW / label, ignore_errors=True)  # drop files the new zip no longer has
             print(f"{label}: downloaded {len(r.content) / 1e6:.1f} MB")
 
+        if zpath.exists() and not zipfile.is_zipfile(zpath):  # an error page served with status 200
+            print(f"{label}: not a zip, removed - re-run to retry")
+            zpath.unlink()
         if zpath.exists():
             n = safe_extract(zpath, RAW / label)
             print(f"{label}: unpacked {n} files -> {RAW / label}")

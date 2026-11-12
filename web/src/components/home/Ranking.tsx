@@ -1,4 +1,4 @@
-// Every broker by what its customers paid against the fair price per $10,000 traded, cheapest first, as a real table in
+// Every broker by what its customers paid against the midpoint per $10,000 traded, cheapest first, as a real table in
 // the broker page's look (broker.css: bp-tbl), the visitor's broker on the Here row and what each broker is paid beside
 // its price, in the broker page's words (its two cells: components/broker/WhereSits.tsx). From 1024px the whole table
 // stands beside the answer; below that it opens on the picked broker and three either side, and "See all" shows the rest
@@ -8,9 +8,9 @@ import { useRef } from "react";
 import { andList, payment, type Group, type Pay } from "../../lib/broker";
 import type { Data } from "../../lib/data";
 import { DOT, monthLong, ordinal, quarterLong } from "../../lib/format";
-import { FAIR_COL } from "../../lib/metrics";
+import { MID_COL } from "../../lib/metrics";
 import { brokerPath, href } from "../../lib/routes";
-import { FairCell, PayCell } from "../broker/WhereSits";
+import { MidCell, PayCell } from "../broker/WhereSits";
 import { Card, Icon } from "../ui";
 
 interface Row { id: string; slug: string; short: string; self: boolean; rank: number; cost: number; pay: Pay }
@@ -51,13 +51,13 @@ export function Ranking({ d, g, all, setAll, at }: { d: Data; g: Group; all: boo
       <div className="bp-tbl">
         <table role="table">
           <caption className="sr-only">
-            Brokers by price against the fair price per $10,000 traded, cheapest first, {g.name}, {month}<span className="hm-cap-near">{span}</span>
+            Brokers by price against the midpoint per $10,000 traded, cheapest first, {g.name}, {month}<span className="hm-cap-near">{span}</span>
           </caption>
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col" className="c-rk">Rank</th>
               <th role="columnheader" scope="col" className="c-nm">Broker</th>
-              <th role="columnheader" scope="col" className="c-pr">{FAIR_COL}</th>
+              <th role="columnheader" scope="col" className="c-pr">{MID_COL}</th>
               <th role="columnheader" scope="col" className="c-pd">Broker is paid</th>
             </tr>
           </thead>
@@ -68,18 +68,18 @@ export function Ranking({ d, g, all, setAll, at }: { d: Data; g: Group; all: boo
                 <th role="rowheader" scope="row" className="c-nm">
                   <a href={href(brokerPath(r.slug))}>{r.short}{r.self && <span className="sr-only"> (your broker)</span>}</a>
                 </th>
-                <td role="cell" className="c-pr"><FairCell v={r.cost} /></td>
+                <td role="cell" className="c-pr"><MidCell v={r.cost} /></td>
                 <td role="cell" className="c-pd"><PayCell pay={r.pay} /></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {noReport.length > 0 && <p className={far(noReport)}>No report: files no payment report of its own (another firm routes its orders).</p>}
+      {noReport.length > 0 && <p className={far(noReport)}>No report: files no payment report of its own (another firm likely routes its orders).</p>}
       {late.length > 0 && lateQ && (
-        <p className={far(late)}>* From {quarterLong(lateQ)}, the latest {andList(late.map((r) => r.short))} {late.length > 1 ? "have" : "has"} filed.</p>
+        <p className={far(late)}>* From {quarterLong(lateQ)}, the latest published for {andList(late.map((r) => r.short))}.</p>
       )}
-      {missing.length > 0 && <p className={far(missing)}>Not reported: not in this quarter's payment report for these orders.</p>}
+      {missing.length > 0 && <p className={far(missing)}>Not shown: its payment report doesn't name the firms that got these orders.</p>}
       {at === "flow" && (
         <button ref={more} type="button" className="btn btn-ghost hm-more js-only" aria-expanded={all} aria-controls="rank" onClick={toggle}>
           <span>{all ? "Show fewer" : `See all ${n}`}</span><Icon name="down" size={20} />

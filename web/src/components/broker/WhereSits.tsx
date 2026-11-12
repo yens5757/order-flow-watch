@@ -1,4 +1,4 @@
-// "Where <broker> sits": every broker by what its customers paid against the fair price per $10,000 traded, cheapest
+// "Where <broker> sits": every broker by what its customers paid against the midpoint per $10,000 traded, cheapest
 // first, as a real table. The broker's neighbourhood (it and three either side) shows first; "See all" expands in place.
 // Every row is in the page: the neighbourhood is a CSS rule that only applies with a script (broker.css), so without one
 // the whole table shows. Rows carry their broker's id (data-id), so the page can animate the re-ranking when the stock
@@ -7,7 +7,7 @@ import { useRef } from "react";
 import { andList, money, payment, payWhen, type Group, type Pay, type Place } from "../../lib/broker";
 import type { Data, Firm } from "../../lib/data";
 import { DOT, monthLong, ordinal, quarterLong } from "../../lib/format";
-import { FAIR_COL, fairParts } from "../../lib/metrics";
+import { MID_COL, midParts } from "../../lib/metrics";
 import { brokerPath, href } from "../../lib/routes";
 import { Icon } from "../ui";
 
@@ -15,17 +15,17 @@ interface Row { id: string; slug: string; short: string; self: boolean; rank: nu
 
 const NEAR = 3; // rows either side of the broker
 
-/** The price under "Above fair price", never with a minus sign: "$0.82", or "$0.09 below" (the word lighter than the
+/** The price under "Above midpoint", never with a minus sign: "$0.82", or "$0.09 below" (the word lighter than the
  *  figure, and free to drop under it when the column is narrow: Home's side column). */
-export function FairCell({ v }: { v: number }) {
-  const { amt, below } = fairParts(v);
-  return below ? <><span className="fair-a">{amt}</span> <span className="fair-w">below</span></> : <>{amt}</>;
+export function MidCell({ v }: { v: number }) {
+  const { amt, below } = midParts(v);
+  return below ? <><span className="mid-a">{amt}</span> <span className="mid-w">below</span></> : <>{amt}</>;
 }
 
 /** What the broker is paid, saying who pays whom: "$0.83" (the column heading says "Broker is paid"; a phone's restacked
  *  row, its heading out of sight, adds "Paid"), "Not paid", "Pays $0.07" over "to its trading firm" when a trading firm's
  *  own rate is below zero (Cash App), "Pays $0.01" over "in exchange fees" when what the broker pays goes to exchanges
- *  (IBKR, J.P. Morgan: lib/broker.ts payment()), "No report", "Not reported". A late filer's figure carries "*". */
+ *  (IBKR, J.P. Morgan: lib/broker.ts payment()), "No report", "Not shown". A late filer's figure carries "*". */
 export function PayCell({ pay }: { pay: Pay }) {
   // the "*" sits on the figure; a screen reader hears the quarter at the end of the cell, after the words it qualifies
   const star = pay.fallback && <span aria-hidden="true">*</span>;
@@ -33,7 +33,8 @@ export function PayCell({ pay }: { pay: Pay }) {
   const amt = money(Math.abs(pay.v ?? 0));
   switch (pay.kind) {
     case "none": return <span className="word">No report</span>;
-    case "missing": return <span className="word">Not reported</span>;
+    case "missing": return <span className="word">Not shown</span>;
+    case "absent": return <span className="word">No figure</span>;
     case "zero": return <><span className="word">Not paid</span>{star}{when}</>;
     case "pays": return <><span className="pd-amt"><span className="word">Pays </span>{amt}{star}</span><span className="pd-to"> to its trading firm</span>{when}</>;
     case "fees": return <><span className="pd-amt"><span className="word">Pays </span>{amt}{star}</span><span className="pd-to"> in exchange fees</span>{when}</>;
@@ -67,13 +68,13 @@ function Table({ d, v, firm, month }: { d: Data; v: Group; firm: Firm; month: st
     <div className="bp-tbl" data-g={v.g}>
       <table role="table">
         <caption className="sr-only">
-          Brokers by price against the fair price per $10,000 traded, cheapest first, {v.name}, {month}<span className="bp-cap-near">{span}</span>
+          Brokers by price against the midpoint per $10,000 traded, cheapest first, {v.name}, {month}<span className="bp-cap-near">{span}</span>
         </caption>
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader" scope="col" className="c-rk">Rank</th>
             <th role="columnheader" scope="col" className="c-nm">Broker</th>
-            <th role="columnheader" scope="col" className="c-pr">{FAIR_COL}</th>
+            <th role="columnheader" scope="col" className="c-pr">{MID_COL}</th>
             {v.last && <th role="columnheader" scope="col" className="c-lm">Last month</th>}
             <th role="columnheader" scope="col" className="c-pd">Broker is paid</th>
           </tr>
@@ -85,7 +86,7 @@ function Table({ d, v, firm, month }: { d: Data; v: Group; firm: Firm; month: st
               <th role="rowheader" scope="row" className="c-nm">
                 {r.self ? <>{r.short}<span className="sr-only"> (this page)</span></> : <a href={href(brokerPath(r.slug))}>{r.short}</a>}
               </th>
-              <td role="cell" className="c-pr"><FairCell v={r.cost} /></td>
+              <td role="cell" className="c-pr"><MidCell v={r.cost} /></td>
               {v.last && (
                 <td role="cell" className="c-lm">
                   <span className="k" aria-hidden="true">Last month </span>
@@ -99,15 +100,15 @@ function Table({ d, v, firm, month }: { d: Data; v: Group; firm: Firm; month: st
         </tbody>
       </table>
       {noReport.length > 0 && (
-        <p className={`bp-fn${nearNeeds(noReport) ? "" : " far"}`}>No report: files no payment report of its own (another firm routes its orders).</p>
+        <p className={`bp-fn${nearNeeds(noReport) ? "" : " far"}`}>No report: files no payment report of its own (another firm likely routes its orders).</p>
       )}
       {late.length > 0 && lateQ && (
         <p className={`bp-fn${nearNeeds(late) ? "" : " far"}`}>
-          * From {quarterLong(lateQ)}, the latest {andList(late.map((r) => r.short))} {late.length > 1 ? "have" : "has"} filed.
+          * From {quarterLong(lateQ)}, the latest published for {andList(late.map((r) => r.short))}.
         </p>
       )}
       {missing.length > 0 && (
-        <p className={`bp-fn${nearNeeds(missing) ? "" : " far"}`}>Not reported: not in this quarter's payment report for these orders.</p>
+        <p className={`bp-fn${nearNeeds(missing) ? "" : " far"}`}>Not shown: its payment report doesn't name the firms that got these orders.</p>
       )}
     </div>
   );

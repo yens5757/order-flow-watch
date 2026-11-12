@@ -89,7 +89,11 @@ def main():
                 tmp.replace(target)
                 print(f"  {target.name}: {len(r.content) / 1e6:.1f} MB")
                 if target.suffix == ".zip":
-                    extract_summary(target)
+                    if zipfile.is_zipfile(target):
+                        extract_summary(target)
+                    else:  # an error page served with status 200: drop it, try again next run
+                        print(f"  {target.name}: not a zip, removed")
+                        target.unlink()
     cdrg = sorted((OUT / "cdrg").glob("CDRG*.csv")) if (OUT / "cdrg").exists() else []
     print(f"Citadel: {len(cdrg)} month(s) on disk (manual download: citadelsecurities.com/rule-605-606-statements)")
 

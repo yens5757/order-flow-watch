@@ -1,9 +1,9 @@
-// The answer: what this broker's customers paid above the fair price per $10,000 traded and its rank among the brokers on
+// The answer: what this broker's customers paid above the midpoint per $10,000 traded and its rank among the brokers on
 // average, then its rank on the same stocks and order sizes, the gap to the cheapest, the neutral scale and one sentence
 // graded by the two ranks, all generated from the data, for both stock groups at once (the page's switch shows one; see
 // broker.css). Home's answer card renders the same Answer, so the card reads and behaves one way on both pages.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { cents, fairText, money, ON_SAME, sameStockNote, sameStockWords, SP_GAP, type Group } from "../../lib/broker";
+import { cents, midText, money, ON_SAME, sameStockNote, sameStockWords, SP_GAP, type Group } from "../../lib/broker";
 import type { Data } from "../../lib/data";
 import { monthLong } from "../../lib/format";
 import { href, pagePath } from "../../lib/routes";
@@ -13,16 +13,16 @@ import { Scale } from "./Scale";
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const NB = "\u00a0";
 
-/** "$0.82" + "above the fair price", "$0.09" + "below the fair price", "$0.00" + "at the fair price". */
+/** "$0.82" + "above the midpoint", "$0.09" + "below the midpoint", "$0.00" + "at the midpoint". */
 function amount(v: number): [string, string] {
   const c = cents(v);
-  return [money(Math.abs(v)), c > 0 ? "above the fair price" : c < 0 ? "below the fair price" : "at the fair price"];
+  return [money(Math.abs(v)), c > 0 ? "above the midpoint" : c < 0 ? "below the midpoint" : "at the midpoint"];
 }
 
 /** An (i) on the card (beside "per $10,000 traded", after the same-stock line): it reveals a plain line in place. Hover or
  *  keyboard focus opens it, and it stays open while the pointer or the focus is on the icon or the line (its link
  *  included); a click, tap or Enter pins it; Escape closes it, handing focus back to the (i) when focus was in its own
- *  line (without opening it again). `key` starts the ids of its lines (fair-sp, same-ot), so two notes never share one. */
+ *  line (without opening it again). `key` starts the ids of its lines (mid-sp, same-ot), so two notes never share one. */
 export function useNote(key: string) {
   const [pinned, setPinned] = useState(false);
   const [hover, setHover] = useState(false);
@@ -92,11 +92,11 @@ function RankLine({ v }: { v: Group }) {
 /** Where the rank's "See all" leads: the page's own ranked table. */
 export interface SeeAll { href: string; className?: string; onSee: () => void }
 
-/** One stock group's answer, on the broker page and Home alike: the figure and its unit with the fair price's (i); the two
+/** One stock group's answer, on the broker page and Home alike: the figure and its unit with the midpoint's (i); the two
  *  ranks, each with its basis ("10th cheapest of 25 on average", "See all" beside it; "13th of 25 on the same stocks and
  *  order sizes", its (i) last); the line each (i) opens in place; the gap to the cheapest. Each card adds the scale and
  *  the sentence. Only for a group with a price. */
-export function Answer({ d, v, fair, same, see }: { d: Data; v: Group; fair: Note; same: Note; see: SeeAll }) {
+export function Answer({ d, v, mid, same, see }: { d: Data; v: Group; mid: Note; same: Note; see: SeeAll }) {
   const month = monthLong(d.meta.month);
   const [amt, side] = amount(v.m.cost10k!);
   const how = href(pagePath("how-we-measure"));
@@ -106,12 +106,12 @@ export function Answer({ d, v, fair, same, see }: { d: Data; v: Group; fair: Not
         <p className="bp-amt">{amt}</p>
         <p className="bp-per">
           {side}<br />per $10,000 traded{" "}
-          <NoteButton note={fair} id={`fair-${v.g}`} name="What is the fair price?" />
+          <NoteButton note={mid} id={`mid-${v.g}`} name="What is the midpoint?" />
         </p>
       </div>
-      <NoteLine note={fair} id={`fair-${v.g}`}>
-        The fair price is the midpoint of the best buy and sell quotes when the order arrived. From each broker's SEC Rule 605
-        report: market orders under $200,000, {month}. <a className="ulink" href={`${how}#fair-price`}>How we measure</a>
+      <NoteLine note={mid} id={`mid-${v.g}`}>
+        The midpoint is halfway between the best buy and sell quotes when the order arrived; each broker's SEC Rule 605
+        report measures from it. Market orders under $200,000, {month}. <a className="ulink" href={`${how}#midpoint`}>How we measure</a>
       </NoteLine>
       {v.rank && (
         <div className={`bp-rank${v.same ? " two" : ""}`}>
@@ -143,7 +143,7 @@ export function Answer({ d, v, fair, same, see }: { d: Data; v: Group; fair: Not
 
 export function PriceCard({ d, views, onSeeAll }: { d: Data; views: Group[]; onSeeAll: () => void }) {
   // one pair of notes for both groups: an (i) opened on S&P 500 stocks stays open when the switch flips
-  const fair = useNote("fair");
+  const mid = useNote("mid");
   const same = useNote("same");
   const month = monthLong(d.meta.month);
   const priced = views.filter((v) => v.m.cost10k != null && v.scale);
@@ -155,15 +155,15 @@ export function PriceCard({ d, views, onSeeAll }: { d: Data; views: Group[]; onS
       {views.map((v) => (
         <div key={v.g} data-g={v.g}>
           {v.m.cost10k == null
-            ? <p className="bp-none">No {v.sp === "N" ? "other-stock" : `S&P${SP_GAP}500`} price report for {month} yet.</p>
-            : <Answer d={d} v={v} fair={fair} same={same} see={see} />}
+            ? <p className="bp-none">No {v.sp === "N" ? "other-stock" : `S&P${SP_GAP}500`} price report for {month} on this site.</p>
+            : <Answer d={d} v={v} mid={mid} same={same} see={see} />}
         </div>
       ))}
       {/* one scale for both groups when both are priced, so the dot glides when the switch flips */}
       {/* the ends in words too: "Fidelity $0.09 below", never "−$0.09" */}
       {priced.length === 2
-        ? <Scale sets={priced.map((v) => ({ g: v.g, data: v.scale! }))} fmt={fairText} />
-        : priced.map((v) => <div key={v.g} data-g={v.g}><Scale sets={[{ data: v.scale! }]} fmt={fairText} /></div>)}
+        ? <Scale sets={priced.map((v) => ({ g: v.g, data: v.scale! }))} fmt={midText} />
+        : priced.map((v) => <div key={v.g} data-g={v.g}><Scale sets={[{ data: v.scale! }]} fmt={midText} /></div>)}
       <p className="bp-say">{views.map((v) => v.sentence && <span key={v.g} data-g={v.g}>{v.sentence}</span>)}</p>
     </section>
   );

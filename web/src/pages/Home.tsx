@@ -32,7 +32,7 @@ function status(g: Group, month: string): string {
   const ranks = ranksSaid(g);
   // mid-sentence, "other stocks" in lower case ("Webull, other stocks: …")
   const group = g.sp === "N" ? g.name.toLowerCase() : g.name;
-  return `${g.m.f.short}, ${group}: ${money(Math.abs(c))} ${side} the fair price per $10,000 traded${ranks ? `, ${ranks}` : ""}.`;
+  return `${g.m.f.short}, ${group}: ${money(Math.abs(c))} ${side} the midpoint per $10,000 traded${ranks ? `, ${ranks}` : ""}.`;
 }
 
 /** The ranking on screen: the page holds two copies and CSS shows one (Ranking.tsx). */

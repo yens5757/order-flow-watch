@@ -7,12 +7,14 @@
 // and every dot and interval glides to its new place. React only announces the change. Without a script the statistics
 // are simply open.
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { metric, type Data, type Evidence, type Sp } from "../../lib/data";
+import { andList } from "../../lib/broker";
+import { files606, metric, type Data, type Evidence, type Sp } from "../../lib/data";
 import { DOT, monthLong, quarterLong } from "../../lib/format";
 import { Card, Icon, Status } from "../ui";
 import { titleOf } from "./Contents";
 import {
-  claimText, GROUPS, PAY_TESTS, payAnswer, pText, railAt, rhoText, rowsOf, strongest, testOf, VERDICT, verdictOf, whereHolds, type Row,
+  claimText, deciders, GROUPS, holmSaid, PAY_TESTS, payAnswer, pText, railAt, rhoText, rowsOf, sizeOrTime, strongest, testOf, VERDICT,
+  verdictOf, whereHolds, type Row,
 } from "./evidence";
 
 /** Robinhood's own payment report states its rate as a share of the spread; the check reads that quarter's report the
@@ -107,10 +109,18 @@ export function EvidenceCard({ d }: { d: Data }) {
   const [said, setSaid] = useState("");
   const ans = useMemo(() => payAnswer(d), [d]);
   const check = useMemo(() => paymentCheck(d), [d]);
-  const both = testOf(d, "raw", "Y")?.n ?? testOf(d, "raw", "N")?.n ?? null;
+  // the brokers here with a payment report and a price report (a test can run on fewer: build_site.py MIN_LISTED)
+  const both = d.brokers.filter((b) => files606(d, b.crd)).length || null;
   const clientele = whereHolds(d, "clientele");
   const speed = whereHolds(d, "speed");
   const clearer = strongest(d, ["clientele"]) > strongest(d, ["raw", "equal", "same"]);
+  // a broker that decides the payment answer on its own, with why it stands out (evidence.ts deciders)
+  const turn = useMemo(() => deciders(d), [d]);
+  const many = useMemo(() => holmSaid(d), [d]);
+  const apart = !sizeOrTime(d);
+  // brokers whose payment comes from the quarter before (they have not filed the latest yet)
+  const late = (d.meta.payFallback ?? []).map((id) => d.byId[id]?.short ?? id);
+  const prevQ = d.meta.quarters.filter((q) => q < d.meta.quarter).sort().pop();
   const ns = d.evidence.map((e) => e.n);
   const fewest = Math.min(...ns), most = Math.max(...ns);
 
@@ -128,7 +138,7 @@ export function EvidenceCard({ d }: { d: Data }) {
 
   return (
     <Card id="evidence" title={titleOf("evidence")} className={`mx-ev${open ? " open" : ""}`}
-      sub={<>{both != null && <>{both} brokers publish both reports{DOT}</>}prices {monthLong(d.meta.month)}{DOT}payments {quarterLong(d.meta.quarter)}</>}>
+      sub={<>{both != null && <>{both} of {d.brokers.length} brokers have both reports{DOT}</>}prices {monthLong(d.meta.month)}{DOT}payments {quarterLong(d.meta.quarter)}{late.length > 0 && prevQ && <> ({andList(late.map((x) => `${x}'s`))} from {quarterLong(prevQ)})</>}</>}>
       {/* the answer, then the table that backs it, then what goes with prices instead; on a desktop the table sits beside
           the other two (method.css) */}
       <div className="mx-ans">
@@ -161,17 +171,25 @@ export function EvidenceCard({ d }: { d: Data }) {
           </table>
         </div>
         <div className="mx-prose mx-why">
+          {turn.map((x) => (
+            <p key={x.id}>
+              The answer is sensitive to one broker: without {x.name}{x.why} {x.held} of the {x.tests} tests hold up
+              {x.where.length ? <> and the answer for {andList(x.where)} would be yes</> : null}.
+            </p>
+          ))}
+          <p>
+            Schwarz, Barber, Huang, Jorion and Odean {ans.yes ? "found no such link" : "also found that payment did not explain the price differences between brokers,"}{" "}
+            with 85,000 orders they placed at several brokers at once (<i>Journal of Finance</i>, 2025).
+          </p>
           {clientele && (
             <p>
               A broker's typical order size {clearer ? "goes with its prices more clearly" : "goes with its prices too"}: bigger
               orders, better prices on the same stocks and order sizes, for {clientele}.
-              {speed && <> Slower execution goes with better prices too, so part of it may be how orders are handled.</>}
+              {speed && (apart
+                ? <> Brokers whose orders take longer to fill get better prices too, so part of it may be how orders are handled.</>
+                : <> Brokers whose orders take longer to fill get better prices too, and they are largely the same brokers, so the data can't say which of the two matters.</>)}
             </p>
           )}
-          <p>
-            Schwarz, Barber, Huang, Jorion and Odean {ans.yes ? "found no such link" : "found the same"} with 85,000 orders placed
-            at several brokers at once (<i>Journal of Finance</i>, 2025).
-          </p>
         </div>
       </div>
 
@@ -205,7 +223,7 @@ export function EvidenceCard({ d }: { d: Data }) {
           <div>
             <dt>p-value</dt>
             <dd>
-              The share of 10,000 random shufflings of the brokers that gave a link at least as strong, in either direction.
+              The share of 100,000 random shufflings of the brokers that gave a link at least as strong, in either direction.
               Under 0.05 a test “Holds up” if its link points the way the test says, or “Goes the other way”; otherwise it
               “Could be chance”.
             </dd>
@@ -214,11 +232,22 @@ export function EvidenceCard({ d }: { d: Data }) {
           <div>
             <dt>Same stocks</dt>
             <dd>
-              Each broker against the others on every stock, order size and lot (100 shares, fewer, or a fraction) that at least
+              Each broker against the others on every stock, order size and lot type (whole lots, smaller orders, or a fraction of
+              a share) that at least
               three other brokers' customers traded; a broker needs 100 of them for a gap.
             </dd>
           </div>
           <div><dt>Few brokers</dt><dd>With {fewest === most ? fewest : `${fewest} to ${most}`} brokers a test has little power: a real link can look like chance, and none of these links shows a cause.</dd></div>
+          {many && (
+            <div>
+              <dt>Many tests</dt>
+              <dd>
+                {many.tests} tests are shown, so one just under 0.05 is weak evidence. Allowing for all of them (Holm's method),{" "}
+                {many.kept === 0 ? "none still holds up" : <>{many.kept} of the {many.held} that hold up still do: {many.said}</>}
+                {many.paid && many.kept > 0 ? "; no payment test does" : ""}.
+              </dd>
+            </div>
+          )}
           {check && (
             <div>
               <dt>A check</dt>

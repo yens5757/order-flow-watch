@@ -1,4 +1,4 @@
-// brokers/<slug>/: one broker, one calm answer. First what its customers paid above the fair price per $10,000 traded and
+// brokers/<slug>/: one broker, one calm answer. First what its customers paid above the midpoint per $10,000 traded and
 // where that ranks among the brokers, then what a typical year costs; then every broker around it in a table, what it is
 // paid for orders, its registration, its fees and where to go next. The page keeps its own filters (market orders, all
 // sizes under $200,000, the latest month and payment quarter) whatever was picked elsewhere; its one control is the
@@ -28,7 +28,7 @@ function status(v: Group, month: string): string {
   if (c == null) return `${v.name}: no price report for ${month}.`;
   const side = cents(c) > 0 ? "above" : cents(c) < 0 ? "below" : "at";
   const ranks = ranksSaid(v);
-  return `${v.name}: ${money(Math.abs(c))} ${side} the fair price per $10,000 traded${ranks ? `, ${ranks.charAt(0).toLowerCase()}${ranks.slice(1)}` : ""}.`;
+  return `${v.name}: ${money(Math.abs(c))} ${side} the midpoint per $10,000 traded${ranks ? `, ${ranks.charAt(0).toLowerCase()}${ranks.slice(1)}` : ""}.`;
 }
 
 /** Each shown table row's top, relative to the "Where … sits" card, by broker id. */

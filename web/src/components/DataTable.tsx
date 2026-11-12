@@ -6,7 +6,7 @@ import { Fragment, useMemo, useRef, useState, type FocusEvent, type MouseEvent, 
 import { Icon, useSideScroll } from "./ui";
 
 /** A heading split before its unit (" / $10k", " (% spread)"), each part kept to one line: a phone may set the unit on a
- *  second line ("Vs fair price" over "/ $10k"), so a column is no wider than its widest part (ui.css). */
+ *  second line ("Vs midpoint" over "/ $10k"), so a column is no wider than its widest part (ui.css). */
 const headParts = (label: string): ReactNode =>
   label.split(/ (?=[/(])/).map((p, i) => <Fragment key={i}>{i > 0 && " "}<span>{p}</span></Fragment>);
 

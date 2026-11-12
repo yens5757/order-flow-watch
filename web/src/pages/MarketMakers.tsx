@@ -61,7 +61,7 @@ export default function MarketMakers({ d, f, set }: { d: Data; f: Filters; set: 
       name: trim(name), color: t.s[colourOf(name)], values: qs.map((q) => shareAt(name, q)),
     })), { fmt: (v) => `${v.toFixed(0)}%`, endLabels: true, min: 0 }),
     legend: { show: false }, // the key is HTML above the chart
-    grid: { left: 8, right: 96, top: 14, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 124, top: 14, bottom: 8, containLabel: true },
   }), [t, d]); // eslint-disable-line react-hooks/exhaustive-deps
   const lead = firms[0], leadShare = lead ? shareIn(lead) : null;
   const was = lead && firstQ !== lastQ ? shareAt(lead, firstQ) : null;
@@ -70,7 +70,7 @@ export default function MarketMakers({ d, f, set }: { d: Data; f: Filters; set: 
       : `, ${leadShare > was ? "up" : "down"} from ${pct(was, 0)} in ${quarterName(firstQ)}`;
   const volumeSay = lead && lastQ && leadShare != null ? `${trim(lead)} had the largest share in ${quarterName(lastQ)}: ${pct(leadShare, 0)}${trend}.` : null;
   const missingNote = missing.length
-    ? `${andList(missing.map((m) => trim(m.name) + (m.name === lead ? " (the biggest by volume)" : "")))} ${missing.length > 1 ? "have" : "has"} no detailed report for ${detail} yet.`
+    ? `${andList(missing.map((m) => trim(m.name) + (m.name === lead ? " (the biggest by volume)" : "")))} ${missing.length > 1 ? "aren't" : "isn't"} in these figures: no detailed report for ${detail} on this site.`
     : null;
 
   // "By broker": one section, one anchor per broker (trading-firms/#robinhood, which a broker page's payment line links to).
@@ -148,7 +148,7 @@ export default function MarketMakers({ d, f, set }: { d: Data; f: Filters; set: 
 
       <div className="tf-stack">
         <Card title="Prices on the same stocks and order sizes" sub={`${SP_LABEL[f.sp]}${DOT}market orders${DOT}${detail}`}
-          info="The spread is the gap between the best price to buy and the best price to sell. A point is 1% of it; fewer points paid is a better price."
+          info="A point is 1% of the way from the midpoint to the quoted price (the best price to buy, or to sell); fewer points paid is a better price."
           infoTopic="points of the spread"
           foot={
             <>
@@ -195,16 +195,16 @@ export default function MarketMakers({ d, f, set }: { d: Data; f: Filters; set: 
 
         {/* last: market context (all off-exchange volume, not only retail orders) and the one card no filter changes, so the
             cards the filters change sit together under the bar */}
-        <Card title="Share of off-exchange stock trading"
+        <Card title="Share of off-exchange trading in listed stocks"
           sub={qs.length ? `FINRA volume data${DOT}full quarters, ${quarterName(firstQ)} to ${quarterName(lastQ)}` : "FINRA volume data"}
-          info="Each firm's share of the stock trading FINRA records away from the exchanges, by quarter. The quarter still in progress is left out."
+          info="Each firm's share of the shares of exchange-listed stocks that FINRA records as traded away from exchanges and dark pools, by quarter. The quarter still in progress is left out."
           infoTopic="off-exchange trading">
           {volumeSay && <p className="tf-say">{volumeSay}</p>}
           {qs.length ? (
             <>
               <Legend items={firms.map((name) => ({ color: `var(--s${colourOf(name) + 1})`, label: trim(name) }))} />
-              <EChart option={otcChart} height={300} label="Each firm's share of off-exchange stock trading by quarter" />
-              <ChartTable caption="Share of off-exchange stock trading by firm and quarter" head={["Quarter", ...firms.map(trim)]}
+              <EChart option={otcChart} height={300} label="Each firm's share of off-exchange trading in listed stocks by quarter" />
+              <ChartTable caption="Share of off-exchange trading in listed stocks by firm and quarter" head={["Quarter", ...firms.map(trim)]}
                 rows={qs.map((q) => [quarterLong(q), ...firms.map((name) => { const v = shareAt(name, q); return v == null ? NONE : pct(v, 1); })])} />
             </>
           ) : <Empty>No FINRA volume data yet.</Empty>}

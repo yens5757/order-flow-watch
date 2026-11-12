@@ -7,15 +7,16 @@ import { Icon } from "../ui";
 
 /** One group's payment sentence: the figure in bold, the quarter it comes from in brackets. It names a payment to a
  *  trading firm only when the 606 shows one (Cash App → Virtu); money that goes to exchanges is called exchange fees. */
-function payText(v: Group) {
+function payText(v: Group, note?: string) {
   const p = v.pay, when = payWhen(p);
   switch (p.kind) {
-    case "paid": return <>Paid <strong>about {payAmount(p)}</strong> of its customers' {v.orders} by the trading firms that fill them ({when}).</>;
+    case "paid": return <>Paid <strong>about {payAmount(p)}</strong> of its customers' {v.orders} by the trading firms that fill them ({when}).{note ? ` ${note}` : ""}</>;
     case "zero": return <><strong>Not paid</strong> for its customers' {v.orders} by the trading firms that fill them ({when}).</>;
     case "pays": return <><strong>Pays its trading firm about {payAmount(p)}</strong> of its customers' {v.orders}, rather than being paid ({when}).</>;
     case "fees": return <><strong>Not paid</strong> by the trading firms that fill its customers' {v.orders}; it pays about {payAmount(p)} in exchange fees ({when}).</>;
-    case "missing": return <><strong>Not in this quarter's payment report</strong> for its customers' {v.orders} ({when}).</>;
-    case "none": return <><strong>Files no payment report of its own</strong> (another firm routes its orders).</>;
+    case "missing": return <><strong>Not shown:</strong> its payment report doesn't name the firms that got its customers' {v.orders} ({when}).</>;
+    case "absent": return <><strong>No payment figure</strong> for its customers' {v.orders} in its recent payment reports.</>;
+    case "none": return <><strong>Files no payment report of its own</strong> (another firm likely routes its orders).</>;
   }
 }
 
@@ -25,7 +26,7 @@ export function PaymentLine({ firm, views }: { firm: Firm; views: Group[] }) {
   const details = views.some((v) => v.pay.kind !== "none");
   return (
     <div className="card bp-line bp-pay">
-      <p>{views.map((v) => <span key={v.g} data-g={v.g}>{payText(v)}</span>)}</p>
+      <p>{views.map((v) => <span key={v.g} data-g={v.g}>{payText(v, firm.payNote)}</span>)}</p>
       {details && (
         <a className="go" href={href(`${pagePath("trading-firms")}#${firm.slug}`)}>
           Details<span className="sr-only"> on what {firm.short} is paid and where its orders go</span><Icon name="arrow" size={20} />

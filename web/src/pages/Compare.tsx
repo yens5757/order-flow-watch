@@ -1,5 +1,5 @@
 // compare/<a>-vs-<b>/: two brokers as one calm answer, in the broker page's world. First how much less one broker's
-// customers paid above the fair price per $10,000 traded, each broker's figure and rank, and both on the neutral scale
+// customers paid above the midpoint per $10,000 traded, each broker's figure and rank, and both on the neutral scale
 // among every broker, with the generated short answer; then a typical year at each, the two side by side, cost by order
 // size (heading the right column on a desktop, beside the answer), what each is paid, their registration, and other
 // comparisons. The URL names the pair in one order (alphabetical by slug, see comparePath); compare/ shows Robinhood and

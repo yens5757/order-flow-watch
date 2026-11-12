@@ -8,11 +8,12 @@
 // and How we measure's verdicts), its counts and dates last, then a link to the statistics on How we measure, which keeps
 // the rank correlations and p-values.
 import { useMemo } from "react";
-import { andList, pageFilters, SAME_STOCK_MARGIN, SP_GAP } from "../../lib/broker";
-import { brokerRows, type Data, type Evidence, type Sp } from "../../lib/data";
+import { andList, pageFilters, placeSameStock, SAME_STOCK_MARGIN, SP_GAP } from "../../lib/broker";
+import { brokerRows, files606, type Data, type Evidence, type Sp } from "../../lib/data";
 import { monthLong, quarterLong, strength } from "../../lib/format";
 import { href, pagePath } from "../../lib/routes";
 import { useNote } from "../broker/PriceCard";
+import { deciders, payAnswer, sizeOrTime, testOf, type Kind } from "../method/evidence";
 import { Card, Icon } from "../ui";
 
 interface Finding {
@@ -55,8 +56,9 @@ const pool = (n: number, of: number) => (n >= of ? `All ${keep(`${n} brokers`)}`
 
 function findings(d: Data): Finding[] {
   const month = keep(monthLong(d.meta.month));
-  const tests = (re: RegExp): Test[] => (["Y", "N"] as Sp[])
-    .map((sp) => ({ sp, e: d.evidence.find((e) => e.sp === sp && re.test(e.claim)) }))
+  // looked up by kind (method/evidence.ts), so a reworded claim can't drop a finding silently
+  const tests = (kind: Kind): Test[] => (["Y", "N"] as Sp[])
+    .map((sp) => ({ sp, e: testOf(d, kind, sp) }))
     .filter((t): t is Test => !!t.e);
   const out: Finding[] = [];
 
@@ -67,15 +69,20 @@ function findings(d: Data): Finding[] {
   if (gaps.length >= 2) {
     const best = gaps[0], worst = gaps[gaps.length - 1];
     const differ = worst.gap! - best.gap! > 2 * SAME_STOCK_MARGIN;
-    const follows = holds(tests(/^Bigger typical order/).find((t) => t.sp === "Y")?.e);
+    // an end is "best"/"worst" only when its place survives resampling the stocks (lib/broker.ts SamePlace.sure): the last
+    // few brokers sit about a point apart, so the last of them is "among the worst"
+    const places = placeSameStock(d, "Y");
+    const sure = (id: string) => places.find((p) => p.id === id)?.sure ?? true;
+    const ends = `${best.f.short}'s customers ${sure(best.id) ? "did best" : "were among the best"} and ${worst.f.short}'s ${sure(worst.id) ? "worst" : "were among the worst"}`;
+    const follows = holds(tests("clientele").find((t) => t.sp === "Y")?.e);
     out.push({
       key: "differ",
       lead: differ ? "Prices differ by broker, even on the same stocks and order sizes." : "Prices are close across brokers on the same stocks and order sizes.",
       text: !differ
         ? "On average: a single trade can land either side."
         : follows
-          ? `${best.f.short}'s customers did best and ${worst.f.short}'s worst; part of that follows how big their customers' orders are.`
-          : `${best.f.short}'s customers did best and ${worst.f.short}'s worst on average; a single trade can land either side.`,
+          ? `${ends}; part of that follows how big their customers' orders are.`
+          : `${ends} on average; a single trade can land either side.`,
       topic: "the same-stock comparison",
       // the broker page's same-stock line in its own words (lib/broker.ts sameStockNote); the points of the spread stay on
       // How we measure
@@ -87,19 +94,36 @@ function findings(d: Data): Finding[] {
   }
 
   // 2. payment for order flow, raw and with share price held equal
-  const raw = tests(/^Paid more → customers pay more of the spread/);
-  const equal = tests(/^Paid more → customers pay more, at equal share price/);
+  const raw = tests("raw");
+  const equal = tests("equal");
   const rows = raw.map((t) => ({ sp: t.sp, raw: t.e, equal: equal.find((x) => x.sp === t.sp)?.e }));
   if (rows.length) {
-    const n = rows[0].raw.n;
-    const stays = rows.filter((x) => holds(x.raw) && holds(x.equal)), fades = rows.filter((x) => holds(x.raw) && !holds(x.equal));
+    // the brokers that publish both reports (a test can run on one fewer: a report that names no firm for a stock group)
+    const n = d.brokers.filter((b) => files606(d, b.crd)).length || rows[0].raw.n;
+    // a stock group counts as a yes only when all three payment tests hold there, as on How we measure (payAnswer), so
+    // the two pages can never give different answers; a group whose link holds across averages but not in a stricter
+    // test is said with the test that undoes it
+    const same = tests("same");
+    const yes = payAnswer(d).where;
+    const stays = rows.filter((x) => yes.includes(GROUP[x.sp]));
+    const fades = rows.filter((x) => !stays.includes(x) && holds(x.raw) && !holds(x.equal));
+    const thins = rows.filter((x) => !stays.includes(x) && holds(x.raw) && holds(x.equal) && !holds(same.find((t) => t.sp === x.sp)?.e));
     const names = (xs: typeof rows) => andList(xs.map((x) => GROUP[x.sp]));
+    // a broker whose removal alone changes the answer (Cash App: it pays its trading firm and has some of the worst prices)
+    const turn = deciders(d);
+    const flips = turn.find((x) => x.where.length > 0);
+    const late = (d.meta.payFallback ?? []).map((id) => d.byId[id]?.short ?? id);
+    const prevQ = d.meta.quarters.filter((q) => q < d.meta.quarter).sort().pop();
     // a link that holds is said with what happens at equal share price, as the line above says it
     const words = (x: (typeof rows)[number]) => {
       if (!holds(x.raw) || !x.equal) return sure(x.raw);
       if (holds(x.equal)) return `${sure(x.raw)}, even at equal share price`;
       return `${strength(x.raw.rho)}, but ${x.equal.p < 0.05 ? "goes the other way" : "could be chance"} once share price is held equal`;
     };
+    const weak = fades.length ? `${capital(names(fades))} show a link, but it weakens once share price is held equal.`
+      : thins.length ? `${capital(names(thins))} show a link, but not on the same stocks and order sizes.`
+        : `Only ${n} brokers report both, so a small effect could go unseen.`;
+    const shown = fades.length ? fades : thins;
     out.push({
       key: "paid",
       lead: stays.length
@@ -107,20 +131,21 @@ function findings(d: Data): Finding[] {
         : "Payment for order flow doesn't reliably predict the price.",
       text: stays.length
         ? `Even with share price held equal; a pattern across ${n} brokers, not proof of cause.`
-        : fades.length
-          ? `${capital(names(fades))} show a link, but it fades once share price is held equal.`
-          : `Only ${n} brokers report both, so a small effect could go unseen.`,
+        : weak + (!flips ? "" : shown.length && andList(flips.where) === names(shown) ? ` Without ${flips.name} it holds.`
+          : ` Without ${flips.name} a link holds on ${andList(flips.where)}.`),
       topic: "the payment test",
-      note: `${perGroup(rows.map((x) => ({ sp: x.sp, words: words(x) })))} ${keep(`${n} brokers`)} with a payment report, ${month} `
-        + `prices and ${keep(quarterLong(d.meta.quarter))} payments.`,
+      note: `${perGroup(rows.map((x) => ({ sp: x.sp, words: words(x) })))}`
+        + turn.map((x) => ` Without ${x.name}${x.why} ${x.held} of the ${x.tests} payment tests hold up.`).join("")
+        + ` ${keep(`${n} brokers`)} with a payment report, ${month} prices and ${keep(quarterLong(d.meta.quarter))} payments`
+        + `${late.length && prevQ ? ` (${andList(late.map((x) => `${x}'s`))} from ${keep(quarterLong(prevQ))})` : ""}.`,
       at: "evidence",
     });
   }
 
   // 3. who the customers are: bigger typical orders, better prices on the same stocks and order sizes
-  const size = tests(/^Bigger typical order/);
+  const size = tests("clientele");
   if (size.length) {
-    const slower = tests(/^Slower fills/).filter((t) => holds(t.e));
+    const slower = tests("speed").filter((t) => holds(t.e));
     const sizeHolds = size.some((t) => holds(t.e)), slowHolds = slower.length > 0;
     // the groups the speed test holds in, named only when it doesn't hold in every group the line speaks for
     const slowWhere = size.every((t) => slower.some((s) => s.sp === t.sp)) ? "" : `, on ${andList(slower.map((t) => GROUP[t.sp]))}`;
@@ -137,7 +162,7 @@ function findings(d: Data): Finding[] {
       // the speed test backs the line's "how orders are handled", so it is said only where that line says it (and for
       // the one stock group it holds in, when only one does)
       note: perGroup(size.map((t) => ({ sp: t.sp, words: sure(t.e) })))
-        + (sizeHolds && slowHolds ? ` Brokers whose orders took longer to fill got better prices too${slowWhere}.` : "")
+        + (sizeHolds && slowHolds ? ` Brokers whose orders took longer to fill got better prices too${slowWhere}${sizeOrTime(d) ? "; they are largely the same brokers, so the data can't say which of the two matters" : ""}.` : "")
         + ` ${pool(n, d.brokers.length)}, ${month}.`,
       at: "evidence",
     });

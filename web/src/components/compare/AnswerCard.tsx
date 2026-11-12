@@ -1,4 +1,4 @@
-// The answer, in the broker page's pattern: how much less one broker's customers paid above the fair price per $10,000
+// The answer, in the broker page's pattern: how much less one broker's customers paid above the midpoint per $10,000
 // traded (the one big figure), each broker's own figure and rank, both of them on the neutral scale among every broker,
 // and one generated sentence on the two measures (on average, and on the same stocks and order sizes: pair.ts
 // pairSentence). What each is paid and the fees have cards of their own, so the card doesn't restate them; its ruled
@@ -7,10 +7,10 @@
 import { useRef } from "react";
 import { money, ON_AVERAGE, rankWords, scaleOf, type Place } from "../../lib/broker";
 import type { Data, Filters, Firm, Metric } from "../../lib/data";
-import { FAIR_COL, fairText } from "../../lib/metrics";
+import { MID_COL, midText } from "../../lib/metrics";
 import { brokerPath, href, pagePath } from "../../lib/routes";
 import { Scale } from "../broker/Scale";
-import { FairCell } from "../broker/WhereSits";
+import { MidCell } from "../broker/WhereSits";
 import { Info, TableToggle, useSideScroll } from "../ui";
 import { capital, gapMoney, gapOf, noPrices, ordersWord, pairSentence, sideOf, stocksWord } from "./pair";
 
@@ -29,7 +29,7 @@ function RankTable({ places, A, B, caption }: { places: Place[]; A: Firm; B: Fir
         <table className="tbl">
           <caption className="sr-only">{caption}</caption>
           <thead>
-            <tr><th scope="col">Rank</th><th scope="col">Broker</th><th scope="col" className="num">{FAIR_COL}</th></tr>
+            <tr><th scope="col">Rank</th><th scope="col">Broker</th><th scope="col" className="num">{MID_COL}</th></tr>
           </thead>
           <tbody>
             {places.map((p) => (
@@ -40,7 +40,7 @@ function RankTable({ places, A, B, caption }: { places: Place[]; A: Firm; B: Fir
                     ? <>{p.m.f.short}<span className="sr-only"> (compared here)</span></>
                     : <a href={href(brokerPath(p.m.f.slug))}>{p.m.f.short}</a>}
                 </th>
-                <td className="num"><FairCell v={p.m.cost10k!} /></td>
+                <td className="num"><MidCell v={p.m.cost10k!} /></td>
               </tr>
             ))}
           </tbody>
@@ -69,7 +69,7 @@ export function AnswerCard({ d, f, A, B, rA, rB, places, monthName }: {
   const orders = ordersWord(f.ot);
   // the figure's unit in words, beside it: who is cheaper, or how close the two are
   const unit = g.c == null ? null : g.cheap ? `cheaper at ${g.cheap.short}` : g.c === 0 ? "apart: the same price" : "apart: about the same";
-  const fair = `The fair price is the midpoint of the best buy and sell quotes when the order arrived. From each broker's SEC Rule 605 report: ${orders} under $200,000, ${monthName}.`;
+  const mid = `The midpoint is halfway between the best buy and sell quotes when the order arrived; each broker's SEC Rule 605 report measures from it: ${orders} under $200,000, ${monthName}.`;
 
   return (
     <section className="card cmp-answer" aria-labelledby="cmp-answer-h">
@@ -79,7 +79,7 @@ export function AnswerCard({ d, f, A, B, rA, rB, places, monthName }: {
           <p className="cmp-amt">{gapMoney(g.c)}</p>
           <p className="cmp-per">
             {unit}<br />per $10,000 traded{" "}
-            <Info topic="the fair price">{fair}</Info>
+            <Info topic="the midpoint">{mid}</Info>
           </p>
         </div>
       ) : (
@@ -98,10 +98,10 @@ export function AnswerCard({ d, f, A, B, rA, rB, places, monthName }: {
       </dl>
 
       {/* the ends in words too: "Fidelity $0.09 below", never "−$0.09" */}
-      {scale && <Scale sets={[{ data: scale }]} fmt={fairText} />}
+      {scale && <Scale sets={[{ data: scale }]} fmt={midText} />}
       {places.length > 0 && marks.length > 0 && (
         <RankTable places={places} A={A} B={B}
-          caption={`Brokers by price above the fair price per $10,000 traded, ${stocksWord(f.sp)}, ${orders}, ${monthName}`} />
+          caption={`Brokers by price above the midpoint per $10,000 traded, ${stocksWord(f.sp)}, ${orders}, ${monthName}`} />
       )}
 
       {say && <p className="cmp-say">{say}</p>}

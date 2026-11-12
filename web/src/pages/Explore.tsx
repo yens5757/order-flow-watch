@@ -14,6 +14,7 @@ import "../components/explorer/explorer.css";
 import { RankChart } from "../components/explorer/RankChart";
 import { PLOT_H, scatterOption } from "../components/explorer/scatter";
 import { cap, defaults, fromUrl, isFee, isPay, tidy, toQuery, type Sort, type View } from "../components/explorer/view";
+import { holds, testOf } from "../components/method/evidence";
 import { Card, Icon, Legend, PageHeader, Segmented } from "../components/ui";
 import { andList } from "../lib/broker";
 import { brokerRows, BUCKET_LABEL, files606, type Data, type FeeKey, type Metric } from "../lib/data";
@@ -101,7 +102,7 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
   // a broker that hasn't filed the latest payment quarter is shown with its previous one, marked * and named
   const lateOf = (r: Metric) => s.q === d.meta.quarter && r.payQ != null && r.payQ !== s.q;
   const lateNote = (rs: Metric[]) =>
-    `* ${andList(rs.map((r) => r.f.short))}: payments from ${quarterLong(rs[0].payQ!)}, the latest ${rs.length > 1 ? "they have" : "it has"} filed.`;
+    `* ${andList(rs.map((r) => r.f.short))}: payments from ${quarterLong(rs[0].payQ!)}, the latest published.`;
   const payOn = isPay(s.m) || isPay(s.vs);
   const feeOn = isFee(s.m) || isFee(s.vs);
   // every measure shown is a fee: the order filters change nothing in the chart (Controls.tsx greys them out)
@@ -137,7 +138,22 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
         : a < 0.4 ? <>A weak tendency at most: higher <b>{V.noun}</b>, slightly {way} <b>{M.noun}</b>; with {n} brokers it could be chance.</>
           : <>Brokers with a higher <b>{V.noun}</b> tend to have a {way} <b>{M.noun}</b>.</>;
       const across = (a >= 0.2 && a < 0.4) || missing ? "" : ` across ${n} brokers`; // the weak case and the note below name the count
-      say = <>{lead} <span className="ex-quiet">{tidy(rho.toFixed(2))} on a −1 to 1 scale ({strength(rho)}){across}.</span></>;
+      // payment against price: a pattern, not a cause. Where How we measure's tests cover this very view (market orders,
+      // all sizes, the latest quarter, both measures as shares of the spread) and the link there no longer holds once
+      // share price is held equal, say so; any other view gets the plain caution and the link to the tests
+      const priced = (k: MetricKey | "") => k === "cost10k" || k === "cust" || k === "gap";
+      const payVsPrice = a >= 0.4 && rho > 0 && ((isPay(s.m) && priced(s.vs)) || (isPay(s.vs as MetricKey) && priced(s.m)));
+      // only the very pair the evidence table tests (payment and cost, both as shares of the spread), on its own orders
+      const tested = s.ot === "M" && s.b === 199999 && s.q === d.meta.quarter && [s.m, s.vs].includes("payPct") && [s.m, s.vs].includes("cust")
+        && !s.ex.length && !s.paid && !s.clr; // the brokers shown are the tested ones
+      const fades = tested && holds(testOf(d, "raw", s.sp)) && !holds(testOf(d, "equal", s.sp));
+      const caveat = !payVsPrice ? null : (
+        <> <span className="ex-quiet">
+          {fades ? "With share price held equal, the link could be chance" : "A pattern, not proof of cause"}{" "}
+          (<a className="ulink" href={`${href(pagePath("how-we-measure"))}#evidence`}>the tests</a>).
+        </span></>
+      );
+      say = <>{lead} <span className="ex-quiet">{tidy(rho.toFixed(2))} on a −1 to 1 scale ({strength(rho)}){across}.</span>{caveat}</>;
     }
   } else if (n === 1) {
     say = <>Only <b>{withV[0].f.short}</b> has this number: {fmt(M.get(withV[0]))}.</>;
@@ -160,7 +176,8 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
   const orders = [s.sp === "Y" ? "S&P 500 stocks" : "Other stocks", `${s.ot === "M" ? "market" : "marketable limit"} orders`,
     lower(BUCKET_LABEL[s.b]), monthLong(d.meta.month)];
   const scope = [...orders, ...(payOn ? [`payments ${quarterLong(s.q)}`] : [])].join(DOT);
-  const feeScope = d.meta.feesChecked ? `fees checked ${dayLong(d.meta.feesChecked)}` : "fees from each broker's price list";
+  const feeFrom = d.meta.feesFrom && d.meta.feesFrom !== d.meta.feesChecked ? `${dayLong(d.meta.feesFrom)} to ` : "";
+  const feeScope = d.meta.feesChecked ? `fees checked ${feeFrom}${dayLong(d.meta.feesChecked)}` : "fees from each broker's price list";
   const sub = feeOnly ? cap(feeScope) : feeOn ? `${scope}${DOT}${feeScope}` : scope;
   // the table holds every measure, so its caption names every scope, whatever the chart shows
   const tableScope = [...orders, `payments ${quarterLong(s.q)}`, feeScope].join(DOT);
@@ -176,11 +193,12 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
     return "no figure for these orders";
   };
   const notes: string[] = [];
-  if (s.m === "gap" || s.vs === "gap") notes.push(`${METRICS.gap.short}: market orders of every size; the order filters don't apply.`);
+  if (s.m === "gap" || s.vs === "gap") notes.push(`${METRICS.gap.short}: market orders under $200,000; the order filters don't apply.`);
   if (s.m === "fract" || s.vs === "fract") {
     notes.push(`Fractional vs whole: market orders under $200,000 in ${monthLong(d.meta.detailMonth)}; the order type, size and quarter filters don't apply.`);
   }
   if (feeOn && !feeOnly) notes.push("Fees ignore the stock and order filters.");
+  if (payOn && s.b !== 199999) notes.push("Payments are for orders of every size: payment reports don't split them by order size.");
   const late = payOn ? withV.filter(lateOf) : [];
   if (late.length) notes.push(lateNote(late));
   const left = new Map<string, string[]>();
@@ -188,8 +206,8 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
   const silent = left.get(""); // brokers that file no payment report of their own
   if (silent) {
     notes.push(silent.length > 1
-      ? `${andList(silent)} file no payment report of their own (another firm routes their orders), so they aren't in the chart.`
-      : `${silent[0]} files no payment report of its own (another firm routes its orders), so it isn't in the chart.`);
+      ? `${andList(silent)} file no payment report of their own (another firm likely routes their orders), so they aren't in the chart.`
+      : `${silent[0]} files no payment report of its own (another firm likely routes its orders), so it isn't in the chart.`);
     left.delete("");
   }
   if (left.size) notes.push(`Not in the chart: ${[...left].map(([w, names]) => `${andList(names)} (${w})`).join("; ")}.`);
@@ -197,7 +215,7 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
   const tableNotes: string[] = [];
   const lateRows = shown.filter((r) => lateOf(r) && r.pay10k != null);
   if (lateRows.length) tableNotes.push(lateNote(lateRows));
-  if (shown.some((r) => !files606(d, r.f.crd))) tableNotes.push("No report: files no payment report of its own (another firm routes its orders).");
+  if (shown.some((r) => !files606(d, r.f.crd))) tableNotes.push("No report: files no payment report of its own (another firm likely routes its orders).");
 
   // ---- the chart: ranked rails, or a scatter when a second measure is picked
   const tipRows = (r: Metric): [string | null, string, string][] =>
@@ -242,7 +260,7 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
 
   return (
     <>
-      <PageHeader title="Every broker, every number" intro="Rank the brokers on any measure, or plot one against another."
+      <PageHeader title={`${d.brokers.length} brokers, every number`} intro="Rank the brokers on any measure, or plot one against another."
         right={(
           <div className="ex-acts">
             <button type="button" className="btn btn-solid ex-open js-only" aria-haspopup="dialog" onClick={() => setSheet(true)}>
@@ -289,7 +307,7 @@ export default function Explore({ d, search }: { d: Data; search: string }) {
           {/* 14 columns don't fit the card: one sentence says the table scrolls sideways, and its right edge fades while
               columns wait there (data-more, explorer.css) */}
           <Card title="Every number in one table" sub={`Each broker's name opens its page.${over ? " Scroll sideways for more columns." : ""}`}
-            right={<a className="go" href={href(pagePath("firms"))}>All {Object.keys(d.reporters).length} firms that report prices<Icon name="arrow" size={20} /></a>}
+            right={<a className="go" href={href(pagePath("firms"))}>All price reports<Icon name="arrow" size={20} /></a>}
             foot={tableNotes.length ? tableNotes.map((x) => <p key={x}>{x}</p>) : undefined}>
             <div ref={table} className="ex-tbl" data-more={more ? "" : undefined}>
               <DataTable key={tableKey} rows={shown} cols={cols} highlight={[s.m, s.vs]} rowKey={(r) => r.id}

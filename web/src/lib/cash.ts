@@ -8,7 +8,7 @@
 import { cents, HABIT, yearly } from "./broker";
 import { annualCost } from "./cost";
 import type { Data, Fee, FeeKey, Firm } from "./data";
-import { pct } from "./format";
+import { rate } from "./format";
 
 /** A no-break space: "$0.22 ahead" and "Moving out: $100" stay on one line. */
 const NB = String.fromCharCode(0xa0);
@@ -16,20 +16,24 @@ const NB = String.fromCharCode(0xa0);
 /* ---------- yearly dollars, said ---------- */
 
 /** Yearly dollars as the yearly cards and the calculator say them: $8.95, $1,250, and a figure below zero in words, "$0.22
- *  ahead" (prices that beat the fair price leave the customer ahead, the word lib/broker.ts yearHeadline uses for a whole
+ *  ahead" (prices that beat the midpoint leave the customer ahead, the word lib/broker.ts yearHeadline uses for a whole
  *  year), never "−$0.22". */
 export const yearSaid = (v: number) => (cents(v) < 0 ? `${yearly(-v)}${NB}ahead` : yearly(v));
 
 /* ---------- interest on cash ---------- */
 
-export interface Best { id: string; short: string; rate: number }
+/** `n`: how many brokers have a confirmed rate, the pool the best is the best of. */
+export interface Best { id: string; short: string; rate: number; n: number }
+/** "the most of the 14 brokers with a confirmed rate": never "of any broker", since some rates vary or aren't confirmed. */
+export const mostOf = (b: Best) => `the most of the ${b.n} brokers with a confirmed rate`;
 
 /** The broker that pays the most interest on cash: the bar the calculator measures idle cash against. */
 export function bestYield(d: Data): Best | null {
   let best: Best | null = null;
+  const n = d.brokers.filter((b) => d.fees[b.id]?.cashYield != null).length;
   for (const b of d.brokers) {
     const r = d.fees[b.id]?.cashYield;
-    if (r != null && (!best || r > best.rate)) best = { id: b.id, short: b.short, rate: r };
+    if (r != null && (!best || r > best.rate)) best = { id: b.id, short: b.short, rate: r, n };
   }
   return best;
 }
@@ -66,7 +70,7 @@ const factOf = (fee: Fee | undefined, k: FeeKey): Fact => {
 const isWord = (w: string) => (w === "varies" ? "varies" : w === "not offered" ? "isn't offered" : "isn't confirmed");
 
 /** A rate as the broker publishes it: 0.00%, 3.52%, 11.575%. */
-const rate = (v: number) => pct(v, Math.min(3, Math.max(2, (String(v).split(".")[1] ?? "").length)));
+
 /** A fee or a gap between two fees: $0, $75, $49.95, $50.05. */
 const fee$ = (v: number) => { const c = Math.round(v * 100) / 100; return `$${Number.isInteger(c) ? c : c.toFixed(2)}`; };
 
@@ -92,13 +96,19 @@ function moveSentence(m: Fact): Run[] {
   return [m.w === "varies" ? "The moving-out fee varies." : m.w === "not offered" ? "Moving out isn't offered." : "The moving-out fee isn't confirmed."];
 }
 
-/** An advisor-only broker with no public price list: the yearly card's own note already says its fees can't be read, so
- *  the line has nothing to add about it. */
-const priceListless = (f: Fee | undefined) =>
-  !!f && !f.retail && f.commission == null && f.cashYield == null && f.transferOut == null;
+/** An advisor-only broker with no public price list: nothing recorded for any fee, not even "varies" or "not offered".
+ *  The yearly card's own note already says its fees can't be read, so the line has nothing to add about it. */
+export const priceListless = (f: Fee | undefined) =>
+  !!f && !f.retail && (["commission", "optionsFee", "marginRate", "cashYield", "transferOut"] as const)
+    .every((k) => f[k] == null && !f.varies.includes(k) && !f.notOffered.includes(k));
+/** An advisor-only broker whose price list is public: its fees are shown, with the caveat that an advisory fee, where one
+ *  is charged, is not among them. */
+export const advisorLed = (f: Fee | undefined) => !!f && !f.retail && !priceListless(f);
+/** The caveat, in one sentence. */
+export const advisorNote = (short: string) => `${short} works through financial advisors; an advisory fee, where one is charged, isn't counted.`;
 
 /** The broker page's line: "$1,000 of cash earns $38.80 a year less than at Vanguard. Moving out: $100." The best
- *  payer: "Cash earns 3.88%, the most of any broker." A rate it doesn't offer, one that varies or one nobody confirmed:
+ *  payer: "Cash earns 3.88%, the most of the 14 brokers with a confirmed rate." A rate it doesn't offer, one that varies or one nobody confirmed:
  *  in the fee tables' words ("Cash interest isn't offered."). Null for an advisor-only broker without a public price list
  *  (the card's note covers it). */
 export function cashLine(d: Data, F: Firm): PricedLine | null {
@@ -114,9 +124,9 @@ export function cashLine(d: Data, F: Firm): PricedLine | null {
   let info: string | null = null;
   if ("v" in cash && best && missed != null && cents(missed) > 0) {
     runs.push("$1,000 of cash earns ", { fig: `${yearly(missed)} a year less` }, ` than at ${best.short}.`, { info: true }, " ");
-    info = `${F.short} pays ${rate(cash.v)} a year on uninvested cash; ${best.short} pays ${rate(best.rate)}, the most of any broker.`;
+    info = `${F.short} pays ${rate(cash.v)} a year on uninvested cash; ${best.short} pays ${rate(best.rate)}, ${mostOf(best)}.`;
   } else if ("v" in cash && cash.v > 0) {
-    runs.push("Cash earns ", { fig: rate(cash.v) }, missed != null ? ", the most of any broker. " : ". ");
+    runs.push("Cash earns ", { fig: rate(cash.v) }, missed != null && best ? `, ${mostOf(best)}. ` : ". ");
   } else if ("v" in cash) {
     runs.push("Cash earns no interest. ");
   } else {

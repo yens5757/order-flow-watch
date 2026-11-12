@@ -16,7 +16,7 @@ web
 
 ## Product Purpose
 
-Turns the reports US brokers must publish by law into answers an investor can act on. SEC Rule 605 (monthly execution quality, broker-level since August 2026) and Rule 606 (quarterly order routing and payment for order flow), plus each broker's own published fees, become: what a trade costs at each broker (dollars above the fair price per $10,000 traded), what each broker is paid for its customers' orders, any two brokers side by side, and a yearly cost estimated from the visitor's own trading habits.
+Turns the reports US brokers must publish by law into answers an investor can act on. SEC Rule 605 (monthly execution quality, broker-level since August 2026) and Rule 606 (quarterly order routing and payment for order flow), plus each broker's own published fees, become: what a trade costs at each broker (dollars above the midpoint per $10,000 traded), what each broker is paid for its customers' orders, any two brokers side by side, and a yearly cost estimated from the visitor's own trading habits.
 
 Success: a visitor answers "is this broker getting me a good price, and what would it cost me a year?" on the page they land on, and trusts the answer.
 
@@ -34,7 +34,7 @@ Built from the execution and routing reports brokers must file with the SEC, com
 
 - Pages: Home; Compare (any two of 25 brokers); Calculator (yearly cost from trade prices, commissions, options fees, idle cash and margin, with a shareable link); Brokers explorer (any measure against any other, linkable state); one profile per broker; Trading firms (who fills whose orders); How we measure (linked from the footer, statistics collapsed).
 - Coverage: 25 retail brokers (19 file their own payment reports), 1 clearing firm (Apex) and 8 trading firms; market orders and marketable limit orders under $200,000. Rule 605 does not cover options, so options execution is not measured and only options fees are shown.
-- Terminology: "prices", not "fills"; "trading firms", not "market makers", in headings; "the same stocks and order sizes", never "identical trades"; a broker without a payment report "files no payment report of its own (another firm routes its orders)". Percentages on different scales are compared in dollars per $10,000.
+- Terminology: "prices", not "fills"; "trading firms", not "market makers", in headings; "the same stocks and order sizes", never "identical trades"; a broker without a payment report "files no payment report of its own (another firm likely routes its orders)". Percentages on different scales are compared in dollars per $10,000.
 - Numbers change with every monthly and quarterly report, so copy that states a number or a verdict is generated from the data, never hard-coded.
 - Static hosting only: no server, no accounts, no stored user data.
 - Raw reports are never published (redistribution terms); sites that refuse automated access are never scraped.

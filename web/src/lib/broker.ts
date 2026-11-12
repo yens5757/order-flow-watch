@@ -1,6 +1,6 @@
 // The numbers and sentences of a broker page, generated from the data. Pure (no window, no React), so the pre-render
 // and the browser compute the same page, and other pages (Home, the search descriptions in routes.ts) can agree with it.
-// One ranking measure everywhere: dollars paid above the fair price per $10,000 traded (Metric.cost10k).
+// One ranking measure everywhere: dollars paid above the midpoint per $10,000 traded (Metric.cost10k).
 import { annualCost, type CostInputs, type CostLine } from "./cost";
 import { brokerRows, files606, metric, type Data, type Filters, type Firm, type Metric, type Sp } from "./data";
 import { monthLong, ordinal, quarterLong, usd2 } from "./format";
@@ -17,16 +17,16 @@ export const cents = (v: number) => Math.sign(v) * Math.round(Math.abs(v) * 100)
 /** Dollars as shown in cents: −$0.09, $0.82, $0.00 (never "−$0.00"). */
 export const money = (v: number) => usd2(cents(v) / 100);
 
-/** A price per $10,000 against the fair price as the plain pages show it, on the whole cents shown: "$0.82", or "$0.09"
- *  and the word "below" rather than a minus sign, so no "−$0.09" sits beside "above the fair price" (tables, scale
+/** A price per $10,000 against the midpoint as the plain pages show it, on the whole cents shown: "$0.82", or "$0.09"
+ *  and the word "below" rather than a minus sign, so no "−$0.09" sits beside "above the midpoint" (tables, scale
  *  captions, the gap line's brackets). The explorer keeps the sign. */
-export function fairParts(v: number): { amt: string; below: boolean } {
+export function midParts(v: number): { amt: string; below: boolean } {
   return { amt: money(Math.abs(v)), below: cents(v) < 0 };
 }
-/** fairParts as one string: "$0.82", "$0.09 below" (a no-break space: a narrow scale caption wraps before the figure,
+/** midParts as one string: "$0.82", "$0.09 below" (a no-break space: a narrow scale caption wraps before the figure,
  *  never between it and its word). */
-export const fairText = (v: number) => {
-  const { amt, below } = fairParts(v);
+export const midText = (v: number) => {
+  const { amt, below } = midParts(v);
   return below ? `${amt}${String.fromCharCode(0xa0)}below` : amt;
 };
 
@@ -88,7 +88,12 @@ export const SAME_STOCK_MARGIN = 3;
 /** The same-stock figure as the site shows it (Metric.gap, points of the spread to one decimal), in whole tenths. */
 const tenths = (v: number) => Math.round(v * 10) || 0;
 
-export interface SamePlace { id: string; gap: number; rank: number; tied: boolean }
+export interface SamePlace {
+  id: string; gap: number; rank: number; tied: boolean;
+  /** false when resampling the stocks moves this broker off its place (Gap.rk spans more than one rank): the last three
+   *  brokers on S&P 500 stocks sit about a point apart, so none of them is "the worst" */
+  sure: boolean;
+}
 
 /** Every retail broker with a same-stock figure for this stock group (Metric.gap's rule: at least 100 matching stock ×
  *  lot × size cells), best first: the lowest gap, whose customers paid least against other brokers' customers on the same
@@ -99,7 +104,10 @@ export function placeSameStock(d: Data, sp: Sp): SamePlace[] {
     .filter((g) => g.sp === sp && g.cells >= 100 && d.byId[g.id]?.type === "broker")
     .sort((a, b) => a.gap - b.gap);
   const t = rows.map((g) => tenths(g.gap)); // sorted by value, so the tenths never go down
-  return rows.map((g, i) => ({ id: g.id, gap: g.gap, rank: t.indexOf(t[i]) + 1, tied: t.filter((x) => x === t[i]).length > 1 }));
+  return rows.map((g, i) => ({
+    id: g.id, gap: g.gap, rank: t.indexOf(t[i]) + 1, tied: t.filter((x) => x === t[i]).length > 1,
+    sure: g.rk == null || g.rk[0] === g.rk[1],
+  }));
 }
 
 /** The same-stock verdict, graded by rank like the price, never by a margin around zero (a 3-point margin once called 19 of
@@ -120,7 +128,8 @@ export function sameStockRank(d: Data, id: string, sp: Sp): SameRank | null {
   const places = placeSameStock(d, sp);
   const p = places.find((x) => x.id === id);
   if (!p || places.length < 2) return null;
-  return { rank: p.rank, n: places.length, tied: p.tied, grade: sameStockVerdict(p.rank, places.length, p.tied) };
+  // "the best" / "the worst" only for a place that survives resampling; the rank line still shows the place
+  return { rank: p.rank, n: places.length, tied: p.tied, grade: sameStockVerdict(p.rank, places.length, p.tied || !p.sure) };
 }
 
 /** The answer card's same-stock line, numbers first: "13th of 25", "1st of 25", "tied 9th of 25" (then ON_SAME). Plain
@@ -162,13 +171,20 @@ export function priceSentence(short: string, price: Grade, same: Grade | null, u
 
 /** The exchanges among the venues a 606 lists. Every other venue that fills orders is a trading firm (a market maker or
  *  another broker-dealer); an exchange charges or rebates access fees, it doesn't buy order flow. */
-const EXCHANGE = /^(nasdaq|nyse|cboe|memx|iex|miax|ltse|american stock exchange)\b/i;
+const EXCHANGE = /^(nasdaq|nyse|cboe|memx|iex|miax|ltse|box)\b|\bexchange\b|\bats\b|^(coda markets|intelligentcross|blue ocean|bruce markets|level markets)/i; // keep in step with build_site.py EXCHANGE
 export const isExchange = (venue: string) => EXCHANGE.test(venue);
+/** A broker's own affiliate that routes its orders and passes exchange fees and rebates through to it: what the broker
+ *  pays there is exchange fees, not a payment to a trading firm. By the broker's 606 CRD. Merrill's report: BofA Securities
+ *  "passes through to MLPF&S the net credit or net charge attributable to MLPF&S customer orders". */
+const PASS_THROUGH: Record<string, string[]> = { "7691": ["BofA Securities"] };
+export const isFeeVenue = (crd: string | null, venue: string) => isExchange(venue) || !!(crd && PASS_THROUGH[crd]?.includes(venue));
 
 /** paid: trading firms pay it · zero: it is paid nothing · pays: it pays the trading firm that fills its orders (Cash App →
  *  Virtu) · fees: no trading firm pays it, and what it pays is exchange access fees (IBKR, J.P. Morgan) · missing: it files a
- *  payment report (Rule 606) but this quarter's has no rate for these orders · none: it files no report of its own. */
-export type PayKind = "paid" | "zero" | "pays" | "fees" | "missing" | "none";
+ *  payment report (Rule 606) but this quarter's names no firm for (nearly all of) these orders, so there is no rate ·
+ *  absent: it files reports, but there is no figure for these orders and no known reason (no report for this quarter or
+ *  the one before, or no orders of this kind) · none: it files no report of its own. */
+export type PayKind = "paid" | "zero" | "pays" | "fees" | "missing" | "absent" | "none";
 export interface Pay {
   kind: PayKind;
   /** dollars per $10,000 of orders; null when this month's price report is missing (so no share price to convert with) */
@@ -182,12 +198,14 @@ export interface Pay {
 export function payment(d: Data, m: Metric, sp: Sp, ot: "M" | "ML" = "M"): Pay {
   // a CRD alone is not a payment report: five brokers have one without filing (files606 in data.ts)
   if (!files606(d, m.f.crd)) return { kind: "none", v: null, cph: null, quarter: null, fallback: false };
-  if (m.cph == null) return { kind: "missing", v: null, cph: null, quarter: d.meta.quarter, fallback: false };
+  if (m.cph == null) {
+    return { kind: m.payUnnamed ? "missing" : "absent", v: null, cph: null, quarter: m.payQ ?? d.meta.quarter, fallback: m.payQ != null && m.payQ !== d.meta.quarter };
+  }
   // the sign as shown: whole cents per $10,000, or tenths of a cent per 100 shares when there is no price to convert with
   const sign = m.pay10k != null ? Math.sign(cents(m.pay10k)) : Math.sign(Math.round(m.cph * 10));
   // money out goes to a trading firm only when a trading firm's own rate is below zero; otherwise it is exchange fees
   const toFirm = d.venues.some((x) => x.crd === m.f.crd && x.q === m.payQ && x.sp === sp && (x.share[ot] ?? 0) > 0
-    && (x.cph[ot] ?? 0) < 0 && !isExchange(x.venue));
+    && (x.cph[ot] ?? 0) < 0 && !isFeeVenue(m.f.crd, x.venue));
   const kind: PayKind = sign > 0 ? "paid" : sign === 0 ? "zero" : toFirm ? "pays" : "fees";
   return { kind, v: m.pay10k, cph: m.cph, quarter: m.payQ, fallback: m.payQ != null && m.payQ !== d.meta.quarter };
 }
@@ -226,11 +244,14 @@ export const yearly = (v: number) =>
   (Math.abs(v) < 0.005 ? "$0" : Math.abs(v) < 100 ? usd2(v) : `${v < 0 ? "−" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`);
 
 /** "About $9 a year"; "At least $9.80 a year" when a part is missing (the part counted, as its row shows it, never rounded
- *  up to the next dollar); "About $3 ahead a year" when prices beat the fair price. */
+ *  up to the next dollar); "About $3 ahead a year" when prices beat the midpoint. */
+/** The counted part of a year with a part missing, as a lower bound: never rounded up (whole dollars from $100, cents
+ *  below, "$0" under half a cent), rounded as the rows under it are, so the headline and its rows agree. */
+export const atLeast = (v: number) => (v < 0.005 ? "$0" : yearly(v));
+
 export function yearHeadline(l: CostLine): string {
   if (l.missing.length) {
-    const known = l.total <= 0 ? "$0" : l.total < 100 ? usd2(l.total) : `$${Math.floor(l.total).toLocaleString("en-US")}`;
-    return `At least ${known} a year`;
+    return `At least ${atLeast(l.total)} a year`;
   }
   const r = Math.round(l.total) || 0;
   const amount = `$${Math.abs(r).toLocaleString("en-US")}`;
@@ -240,7 +261,7 @@ export function yearHeadline(l: CostLine): string {
 /** Who the yearly rank is among: the habit counts trade prices and commissions only, so a broker is ranked once both its
  *  price groups are reported and its commission is confirmed (every broker has prices today). The yearly cards say it
  *  once, outside the rank: "Ranked among the 20 brokers whose commission is confirmed." */
-export const yearPool = (n: number) => `the ${n} brokers whose commission is confirmed`;
+export const yearPool = (n: number) => `the ${n} brokers with every cost counted`;
 
 /** "11th cheapest of 20" (the cheapest, the most expensive, ties as on the price card): a short rank, its 20 named once
  *  beside it with yearPool, so it reads as one rank, not a third basis. */
@@ -329,13 +350,13 @@ function gapLine(places: Place[], m: Metric, clearing: boolean): GapLine | null 
   const lowest = places.filter((p) => cents(p.m.cost10k!) === low && p.m.id !== m.id);
   const named = (ps: Place[]) => (ps.length > 3 ? `${ps.slice(0, 3).map((p) => p.m.f.short).join(", ")} and others` : andList(ps.map((p) => p.m.f.short)));
   const by = (n: number) => usd2(Math.abs(n) / 100);
-  const cheapest = `${named(lowest)}, ${fairText(places[0].m.cost10k!)}`;
+  const cheapest = `${named(lowest)}, ${midText(places[0].m.cost10k!)}`;
   const repeats = lowest.length === 1 && lowest[0].m.id === places[0].m.id;
   if (c < low) return { lead: `${by(low - c)} less than the cheapest broker`, who: cheapest, repeats };
   if (c === low) {
     if (lowest.length) return { lead: `Level with ${named(lowest)} at the lowest price`, who: null, repeats: false };
     const next = places.find((p) => cents(p.m.cost10k!) > c);
-    return next ? { lead: `${by(cents(next.m.cost10k!) - c)} less than the next cheapest`, who: `${next.m.f.short}, ${fairText(next.m.cost10k!)}`, repeats: false } : null;
+    return next ? { lead: `${by(cents(next.m.cost10k!) - c)} less than the next cheapest`, who: `${next.m.f.short}, ${midText(next.m.cost10k!)}`, repeats: false } : null;
   }
   return { lead: `${by(c - low)} more than the cheapest${clearing ? " broker" : ""}`, who: cheapest, repeats };
 }
@@ -376,5 +397,5 @@ export function ranksSaid(g: Group): string {
   return g.same ? `${first}; ${sameStockWords(g.same)} ${ON_SAME}` : first;
 }
 
-/** "Jul–Sep 2026" or "Apr–Jun 2026, the latest it has filed" (a late filer's previous quarter, named as such). */
-export const payWhen = (p: Pay) => (p.quarter ? `${quarterLong(p.quarter)}${p.fallback ? ", the latest it has filed" : ""}` : "");
+/** "Jul–Sep 2026" or "Apr–Jun 2026, the latest published" (a late filer's previous quarter, named as such). */
+export const payWhen = (p: Pay) => (p.quarter ? `${quarterLong(p.quarter)}${p.fallback ? ", the latest published" : ""}` : "");

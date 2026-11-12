@@ -1,4 +1,4 @@
-// The two brokers side by side in one real table, what decides first: what a trade costs (dollars above the fair price per
+// The two brokers side by side in one real table, what decides first: what a trade costs (dollars above the midpoint per
 // $10,000 traded, and the rank on the same stocks and order sizes, both for this month, the page's stock group and order
 // type) and every fee (from each broker's own pages). The other price measures (the share of the spread, the same-stock
 // gap in points, orders that beat the quoted price, typical order size, execution speed) wait behind "More measures",
@@ -7,11 +7,12 @@
 // after the label, so a row header is only its label. The row of names stays at the top of the window while the table
 // scrolls past (the page's one sticky row); on a phone each row restacks as the label and then the two values under the
 // names, the ARIA roles keeping it a table for screen readers.
+import { advisorLed, advisorNote, priceListless } from "../../lib/cash";
 import { useId, useState } from "react";
 import { sameStockNote, sameStockRank, sameStockWords, type SameRank } from "../../lib/broker";
 import type { Data, Fee, FeeKey, Filters, Firm, Metric } from "../../lib/data";
-import { dayLong, DOT, ms, pct } from "../../lib/format";
-import { fairText, METRICS, type MetricKey } from "../../lib/metrics";
+import { dayLong, DOT, ms, pct, usd2 } from "../../lib/format";
+import { midText, METRICS, type MetricKey } from "../../lib/metrics";
 import { brokerPath, href, pagePath } from "../../lib/routes";
 import { Card, Icon, Info } from "../ui";
 import { capital, feeBlank, feeDollars, feeRate, gapWords, ordersWord, pairFilters, placesFor, roundOrder, SAME_LEVEL, stocksWord } from "./pair";
@@ -71,8 +72,8 @@ export function SideBySide({ d, f, A, B, rA, rB, feeA, feeB, monthName }: {
     {
       title: "Prices", sub: `${monthName}${DOT}${stocksWord(f.sp)}${DOT}${ordersWord(f.ot)}`,
       rows: [
-        // no minus sign: a price below the fair price says "below" (lib/metrics.ts fairText)
-        measured("cost10k", fairText, { note: "above the fair price", info: undefined }),
+        // no minus sign: a price below the midpoint says "below" (lib/metrics.ts midText)
+        measured("cost10k", midText, { note: "above the midpoint", info: undefined }),
         sameRow,
       ],
     },
@@ -80,7 +81,7 @@ export function SideBySide({ d, f, A, B, rA, rB, feeA, feeB, monthName }: {
       title: "Fees", sub: checked.length ? `Checked ${checked.map((c) => dayLong(c)).join(" and ")}` : "Not checked yet",
       rows: [
         fee("commission", METRICS.commission.label, feeDollars, "low"),
-        fee("optionsFee", METRICS.optionsFee.label, feeDollars, "low"),
+        fee("optionsFee", METRICS.optionsFee.label, feeDollars, "low", { note: "opening and closing averaged" }),
         fee("marginRate", METRICS.marginRate.label, feeRate, "low", { note: "on a $25,000 loan" }),
         fee("cashYield", METRICS.cashYield.label, feeRate, "high", { note: "standard account" }),
         fee("transferOut", "Transfer-out fee", feeDollars, "low", { note: "moving your whole account out" }),
@@ -93,16 +94,18 @@ export function SideBySide({ d, f, A, B, rA, rB, feeA, feeB, monthName }: {
     measured("cust", (v) => pct(v, 1)),
     measured("gap", gapWords, { blank: ["Not enough data", "Not enough data"], note: ml, ...(level ? { better: null } : {}) }),
     measured("pi", (v) => pct(v, 0)),
+    measured("beat10k", (v) => usd2(v)),
     measured("sz", roundOrder),
     measured("speed", ms),
   ];
 
   const sides: [Firm, Fee | undefined][] = [[A, feeA], [B, feeB]];
-  const notes = sides.flatMap(([F, x]) =>
+  const notes = [...sides.flatMap(([, x]) => [x?.planNote, x?.note].filter((n): n is string => !!n)), ...sides.flatMap(([F, x]) =>
     !x ? [`${F.short} has no fee list here yet.`]
-      : !x.retail ? [`${F.short} offers advisor-managed accounts only, with no public price list.`]
+      : priceListless(x) ? [`${F.short} offers advisor-managed accounts only, with no public price list.`]
+        : advisorLed(x) ? [advisorNote(F.short), ...(x.confidence === "medium" ? [`${F.short}'s fees are partly confirmed on its own pages.`] : [])]
         : x.confidence === "medium" ? [`${F.short}'s fees are partly confirmed on its own pages.`]
-          : x.confidence === "low" ? [`${F.short}'s fees are not yet confirmed on its own pages.`] : []);
+          : x.confidence === "low" ? [`${F.short}'s fees are not yet confirmed on its own pages.`] : [])];
 
   const cell = (r: Row, i: 0 | 1) => {
     const v = r.v[i];

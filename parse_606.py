@@ -39,7 +39,8 @@ VENUE_RULES = [
     (r"JANE ?STRE+T|\bJANEST\b|\bJNST\b", "Jane Street", "JNST"),  # Schwab wrote "JANEST" (2024Q2-2025Q1)
     (r"\bG1\b|G1 EXECUTION", "G1 Execution", "ETMM"),
     (r"HRT|HUDSON RIVER", "HRT Financial", "HRTF"),
-    (r"TWO SIGMA", "Two Sigma Securities", "SOHO"),
+    (r"TWO SIGMA", "Two Sigma Securities", "SOHW"),
+    (r"UBS ATS", "UBS ATS", None),  # its dark pool, not the trading firm
     (r"UBS", "UBS Securities", None),
     (r"CROSSSTREAM", "CrossStream ATS (Fidelity)", "XSTM"),
     (r"NASDAQ", "Nasdaq", None),
@@ -55,12 +56,14 @@ VENUE_RULES = [
     (r"INVESTORS EXCHANGE|\bIEX\b", "IEX", None),
     (r"KNIGHT", "Virtu Americas", "NITE"),  # Knight Link is Virtu's (ex-Knight Capital)
     (r"\bGTS", "GTS Securities", "GTSM"),  # also "GTSM" (its MPID)
-    (r"\bJUMP\b", "Jump Execution", "JRET"),
+    (r"\bJUMP\b|\bJLEQ\b", "Jump Execution", "JRET"),  # Public wrote Jump's MPID
     (r"STONEX", "StoneX Financial", None),
     (r"\bBOFA\b|BANK OF AMERICA", "BofA Securities", None),
-    (r"\bJ ?P ?MORGAN", "J.P. Morgan Securities", None),
+    (r"\bJ ?P ?MORGAN|\bJPMS\b", "J.P. Morgan Securities", None),  # "JPMS, LLC" in its own 2025Q3-Q4 reports
     (r"NYSE AMERICAN|NYSE MKT|AMERICAN STOCK EXCHANGE", "NYSE American", None),
     (r"\bMIAX\b|MIAMI INTERNATIONAL", "MIAX", None),
+    (r"BLUE OCEAN", "Blue Ocean ATS", None),  # also filed as "Blue Ocean Technologies"
+    (r"LEVEL (ATS|MARKETS)", "Level ATS", None),  # Merrill writes "Level Markets"
 ]
 
 # Words the title-case fallback keeps in capitals (venue names are free text in the XML).
@@ -79,6 +82,9 @@ def clean_name(s):
 
 def canonical_venue(name, mic):
     cleaned = clean_name(name)
+    # Fidelity's dark pool was filed under its owner's name, National Financial Services, until 2026Q1
+    if (mic or "").strip().upper() == "XSTM":
+        return "CrossStream ATS (Fidelity)", "XSTM"
     for pattern, canon, rid in VENUE_RULES:
         if re.search(pattern, cleaned):
             return canon, rid
@@ -144,7 +150,7 @@ def latest_files():
         ctx = m["ctx"].strip("_").upper()
         # A re-submission sometimes gets a new context label instead of a new version
         # (e.g. SOFI -> SOFIUPDATED). Treat it as the same report, and let it win.
-        base_ctx = re.sub(r"[_-]?(UPDATED|REVISED|CORRECTED|AMENDED)$", "", ctx)
+        base_ctx = re.sub(r"[_-]?(UPDATED|REVISED|CORRECTED|AMM?ENDED)$", "", ctx)  # Webull wrote AMMENDED (2024Q4)
         corrected = int(base_ctx != ctx)
         key = (m["crd"], base_ctx, m["y"], m["q"])
         rank = (corrected, int(m["v"]), m["up"] or "")

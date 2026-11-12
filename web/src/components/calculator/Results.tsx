@@ -89,13 +89,13 @@ export function HowCard({ d }: { d: Data }) {
   const best = bestYield(d);
   return (
     <Card title="How it adds up"
-      foot={<>A fee that isn't confirmed is left out, never counted as $0. Not counted: options prices, limit orders that wait for a price, taxes, promotions and fund fees. <a className="ulink calc-link" href={href(pagePath("how-we-measure"))}>How we measure</a></>}>
+      foot={<>A fee that isn't confirmed is left out, never counted as $0. Not counted: account or plan fees, options prices, limit orders that wait for a price, taxes, promotions and fund fees. <a className="ulink calc-link" href={href(pagePath("how-we-measure"))}>How we measure</a></>}>
       <dl className="calc-how">
-        <div><dt>Trade prices</dt><dd>What each broker's customers paid above the fair price on orders your size (SEC Rule 605, {monthLong(d.meta.month)}), times what you trade a year, split by your stock mix.</dd></div>
+        <div><dt>Trade prices</dt><dd>What each broker's customers paid above the midpoint on orders your size (SEC Rule 605, {monthLong(d.meta.month)}), times what you trade a year, split by your stock mix.</dd></div>
         <div><dt>Commissions</dt><dd>Your trades times the commission per stock trade.</dd></div>
         <div><dt>Options fees</dt><dd>Contracts times the fee per contract. Options prices aren't reported, so they aren't counted.</dd></div>
         <div><dt>Idle cash</dt><dd>Your cash times the interest it misses compared with the best-paying broker{best ? ` (${best.short}, ${pct(best.rate, 2)})` : ""}.</dd></div>
-        <div><dt>Margin interest</dt><dd>What you borrow times the standard margin rate for a $25,000 balance.</dd></div>
+        <div><dt>Margin interest</dt><dd>What you borrow times the standard margin rate for a $25,000 loan. Most brokers charge more on smaller loans and less on larger ones, so other amounts are approximate.</dd></div>
       </dl>
     </Card>
   );

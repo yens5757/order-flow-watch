@@ -7,7 +7,8 @@ Usage:
     python fetch_context.py --only vix sp500
 
 Saves under data/raw/context/ (raw, never modified):
-    sp500_wikipedia.html, sp500_symbols.txt   S&P 500 members (current list; used to flag 605 detail rows)
+    sp500_<YYYYMM>.txt                        S&P 500 members on the first day of each report month (flags 605 detail rows)
+    sp500_wikipedia.html, sp500_symbols.txt   today's list (the fallback for a month without its own file)
     nasdaqlisted.txt, otherlisted.txt         Nasdaq Trader symbol directory (exchange, ETF flag)
     vix.csv                                   CBOE VIX daily close (FRED series VIXCLS)
     finra_otc_firm_weekly.json                FINRA OTC transparency: weekly non-ATS volume per firm (market-maker share)
@@ -40,6 +41,7 @@ EDGAR_COMPANIES = {
     "MS": 895421,      # Morgan Stanley (E*TRADE)
 }
 OTC_START = "2024-04-01"  # matches the 606 history (2024 Q2 onwards)
+SP500_FIRST_MONTH = "202608"  # the first month of amended 605 reports (parse_605_detail.FIRST_AMENDED_MONTH)
 
 session = requests.Session()
 # FRED stalls on non-browser user agents; SEC's data API accepts this one (see edgar())
@@ -66,9 +68,8 @@ def get(url, **kw):
     return r
 
 
-def sp500():
-    page = get("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies").text
-    save("sp500_wikipedia.html", page)
+def sp500_table(page):
+    """Tickers in the constituents table of a 'List of S&P 500 companies' page (any revision)."""
     table = page[page.index('id="constituents"'):]
     table = table[:table.index("</table>")]
     syms = []
@@ -78,7 +79,45 @@ def sp500():
             syms.append(html.unescape(re.sub(r"<[^>]+>", "", cell[0])).strip())
     if len(syms) < 490:
         raise RuntimeError(f"only {len(syms)} S&P 500 symbols parsed - page layout changed?")
-    save("sp500_symbols.txt", "\n".join(syms))
+    return syms
+
+
+def sp500():
+    """The member list of each report month, as it stood on the month's first day.
+
+    A 605 report splits its stocks by the index on the first day of the month it covers: with that list the summary
+    report's S&P 500 and other rows are rebuilt from the detailed report exactly (parse_605_detail.py checks it), and
+    with any later list they are not. Flagging every month with today's list moved September's same-stock figures by up
+    to 0.4 points whenever the index changed (found 12 Nov 2026). The list of a past date never changes, so a month's
+    file is written once and kept; today's list is still saved as the fallback for a month that has none.
+    """
+    failed = []
+    y, m = int(SP500_FIRST_MONTH[:4]), int(SP500_FIRST_MONTH[4:])
+    now = time.gmtime()
+    while (y, m) <= (now.tm_year, now.tm_mon):
+        name = f"sp500_{y}{m:02d}.txt"
+        if not (OUT / name).exists() and not (Path("sp500") / name).exists():  # sp500/: the months committed to the repo
+            try:
+                # the last revision at or before 00:00 UTC on the 1st
+                info = get("https://en.wikipedia.org/w/api.php", params={
+                    "action": "query", "prop": "revisions", "titles": "List of S&P 500 companies", "rvlimit": 1,
+                    "rvstart": f"{y}-{m:02d}-01T00:00:00Z", "rvdir": "older", "rvprop": "ids|timestamp",
+                    "format": "json"}).json()
+                rev = next(iter(info["query"]["pages"].values()))["revisions"][0]
+                old = get("https://en.wikipedia.org/w/index.php",
+                          params={"title": "List_of_S&P_500_companies", "oldid": rev["revid"]}).text
+                save(name, f"# Wikipedia revision {rev['revid']} of {rev['timestamp']}\n" + "\n".join(sp500_table(old)))
+            except (requests.RequestException, RuntimeError, ValueError, KeyError, IndexError, StopIteration, TypeError) as e:
+                # this month's list waits for the next run (the parser uses the nearest earlier list and says so)
+                failed.append(f"{y}-{m:02d} ({type(e).__name__})")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+    # today's list: only the last fallback, so a change in today's page layout can't stop the month lists above
+    page = get("https://en.wikipedia.org/wiki/List_of_S%26P_500_companies").text
+    save("sp500_wikipedia.html", page)
+    save("sp500_symbols.txt", "\n".join(sp500_table(page)))
+    if failed:
+        raise RuntimeError("no Wikipedia revision for " + ", ".join(failed))
 
 
 def symbols():

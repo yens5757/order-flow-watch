@@ -9,7 +9,7 @@
 import { Fragment, type ReactNode } from "react";
 import { calcSearch } from "../../lib/cost";
 import { HABIT, scaleOf, SP_GAP, yearHeadline, yearly, yearPool, yearRankWords, type Year } from "../../lib/broker";
-import { cashLine, yearSaid, type PricedLine } from "../../lib/cash";
+import { cashLine, yearSaid, type PricedLine, advisorLed, advisorNote, priceListless } from "../../lib/cash";
 import type { Data, Firm } from "../../lib/data";
 import { num } from "../../lib/format";
 import { href, pagePath } from "../../lib/routes";
@@ -52,13 +52,15 @@ export function YearCard({ d, firm, y, at }: { d: Data; firm: Firm; y: Year; at:
   }
 
   // what is missing, in plain words; a missing part is left out of the total, never counted as $0
-  const noCommission = l.missing.includes("commission");
+  const noCommission = l.missing.some((m) => m.startsWith("commission"));
   const why: string[] = [];
   if (noCommission) {
-    why.push(fee && !fee.retail ? `${firm.short} offers advisor-managed accounts only, with no public price list, so fees aren't counted.`
+    why.push(priceListless(fee) ? `${firm.short} works through financial advisors and its fees aren't recorded here, so they aren't counted.`
       : fee?.varies.includes("commission") ? `${firm.short}'s commission varies (by order size, balance or program), so it isn't counted.`
         : `${firm.short}'s commission isn't confirmed yet, so it isn't counted.`);
   }
+  if (fee?.planNote && l.missing.includes("account fee")) why.push(fee.planNote);
+  if (advisorLed(fee) && !noCommission) why.push(advisorNote(firm.short));
   const noPrices = l.missing.filter((m) => /prices$/.test(m));
   if (noPrices.length) why.push(`${noPrices.map((m) => m.charAt(0).toUpperCase() + m.slice(1)).join(" and ")} aren't reported this month, so they aren't counted.`);
   const ranked = yearRankWords(y);

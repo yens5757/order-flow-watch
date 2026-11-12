@@ -6,28 +6,30 @@
 // out: $100 at Robinhood, $0 at Fidelity."), and "Change" into the calculator on exactly these inputs. A figure below
 // zero is said in words ("$0.22 ahead"). Like the broker page's yearly card, the page holds two copies (`at`): "flow"
 // after the answer on phones and tablets, "side" in the right column on a desktop, under cost by order size.
-import { cents, HABIT, scaleOf, SP_GAP, yearPool, yearRankWords, type Year } from "../../lib/broker";
-import { cashPair, yearSaid } from "../../lib/cash";
+import { atLeast as leastOf, cents, HABIT, scaleOf, SP_GAP, yearPool, yearRankWords, type Year } from "../../lib/broker";
+import { cashPair, yearSaid, advisorLed, advisorNote, priceListless } from "../../lib/cash";
 import { calcSearch, type CostLine } from "../../lib/cost";
 import type { Data, Firm } from "../../lib/data";
-import { num, usd2 } from "../../lib/format";
+import { num } from "../../lib/format";
 import { href, pagePath } from "../../lib/routes";
 import { PricedText } from "../broker/YearCard";
 import { Scale } from "../broker/Scale";
 import { Icon } from "../ui";
 
 /** The part that is counted, as its row shows it, never rounded up: "At least $8.95". */
-const atLeast = (l: CostLine) => `At least ${l.total <= 0 ? "$0" : l.total < 100 ? usd2(l.total) : `$${Math.floor(l.total).toLocaleString("en-US")}`}`;
+const atLeast = (l: CostLine) => `At least ${leastOf(l.total)}`;
 
 /** Why a year is incomplete, in plain words; a missing part is left out of the total, never counted as $0. */
 function why(d: Data, F: Firm, l: CostLine): string[] {
   const out: string[] = [];
   const fee = d.fees[F.id];
-  if (l.missing.includes("commission")) {
-    out.push(fee && !fee.retail ? `${F.short} offers advisor-managed accounts only, with no public price list, so its fees aren't counted.`
+  if (l.missing.some((m) => m.startsWith("commission"))) {
+    out.push(priceListless(fee) ? `${F.short} offers advisor-managed accounts only, with no public price list, so its fees aren't counted.`
       : fee?.varies.includes("commission") ? `${F.short}'s commission varies (by order size, balance or program), so it isn't counted.`
         : `${F.short}'s commission isn't confirmed yet, so it isn't counted.`);
   }
+  if (fee?.planNote && l.missing.includes("account fee")) out.push(fee.planNote);
+  if (advisorLed(fee) && !l.missing.some((m) => m.startsWith("commission"))) out.push(advisorNote(F.short));
   const prices = l.missing.filter((m) => /prices$/.test(m));
   if (prices.length) out.push(`${F.short}'s ${prices.join(" and ")} aren't reported this month, so they aren't counted.`);
   return out;

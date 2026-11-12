@@ -21,13 +21,19 @@ export default function AllFirms({ d, f, set }: { d: Data; f: Filters; set: (p: 
   const scale = useMemo(() => d.meta.months.flatMap((month) => (["Y", "N"] as Sp[]).flatMap((sp) =>
     firmRows(d, { sp, ot, b, month, quarter: d.meta.quarter, clearing: false }))), [d, ot, b]);
   const month = monthLong(f.month);
+  // the reports that exist for the month picked (a firm in the list may have none that month)
+  const filed = useMemo(() => {
+    const ids = new Set<string>();
+    for (const k of d.exec.keys()) { const [id, m] = k.split("|"); if (m === f.month) ids.add(id); }
+    return ids.size;
+  }, [d, f.month]);
   const scope = `${SP_LABEL[f.sp]}${DOT}${OT_LABEL[f.ot].toLowerCase()} orders${DOT}${BUCKET_LABEL[f.b].toLowerCase()}`;
   const file = `rule605_firms_${f.month}_${f.sp === "Y" ? "sp500" : "other"}_${f.ot === "M" ? "market" : "marketable-limit"}_${f.b}.csv`;
 
   return (
     <div className="af">
       <Breadcrumb up="Brokers" upHref={href(pagePath("brokers"))} here="All firms" />
-      <PageHeader title="Every firm with a price report" intro={`${rows.length} firms file one with the SEC each month (Rule 605).`}
+      <PageHeader title="The price reports read here" intro={`Firms must publish a price report each month under SEC Rule 605. These are the ${filed} read here for ${month}; many firms publish others.`}
         right={d.meta.months.length > 1 && (
           <Select label="Prices from" value={f.month} onChange={(month) => set({ month })} options={d.meta.months.map((m) => [m, monthLong(m)])} />
         )} />

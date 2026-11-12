@@ -66,6 +66,7 @@ jobs:
         run: echo "has=${{ secrets.PRIVATE_DATA_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
 
       - name: Check out the private repo of hand-downloaded reports
+        id: private_checkout
         if: steps.private.outputs.has == 'true'
         uses: actions/checkout@v4
         with:
@@ -73,10 +74,12 @@ jobs:
           token: ${{ secrets.PRIVATE_DATA_TOKEN }}
           path: private-data
           persist-credentials: false
-        continue-on-error: false
+        # an expired or revoked token must not stop the weekly run: the build goes on without the newest hand-downloaded
+        # month (earlier months are in the cache) and reminders.py names the missing reports in the hand-update issue
+        continue-on-error: true
 
       - name: Copy the hand-downloaded reports into the raw folder
-        if: steps.private.outputs.has == 'true'
+        if: steps.private.outputs.has == 'true' && steps.private_checkout.outcome == 'success'
         run: |
           mkdir -p data/raw/605
           cp -r private-data/605/. data/raw/605/

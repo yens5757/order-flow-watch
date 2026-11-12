@@ -1,11 +1,11 @@
 // The calculator's numbers and words, generated from the inputs in use and the lines lib/cost.ts computes. Pure (no
 // window, no React), so the pre-render and the browser say the same thing. One rule throughout: a figure on the page is
 // the one the arithmetic used, and anything left out is named in words, never shown as $0.
-import { andList, cents, SP_GAP, yearHeadline, yearly } from "../../lib/broker";
-import { bestYield, yearSaid } from "../../lib/cash";
+import { andList, atLeast, cents, SP_GAP, yearHeadline, yearly } from "../../lib/broker";
+import { bestYield, yearSaid, advisorLed, advisorNote, priceListless, mostOf } from "../../lib/cash";
 import { PARTS, type CostInputs, type CostLine, type PartKey } from "../../lib/cost";
 import type { Data } from "../../lib/data";
-import { num, ordinal, pct, usd2 } from "../../lib/format";
+import { num, ordinal, usd2, rate } from "../../lib/format";
 
 /** The broker that pays the most interest on cash, which sets the bar idle cash is measured against (lib/cash.ts, which
  *  the yearly cards' priced line uses too). */
@@ -131,7 +131,7 @@ export function unknownWord(fact: string): string {
 const paysNone = (fact: string) => fact === "cash yield (not offered)";
 
 /** A rate as the broker publishes it: 5.25%, 11.575% (two decimals, three when it has three). */
-const rate = (v: number) => pct(v, Math.min(3, Math.max(2, (String(v).split(".")[1] ?? "").length)));
+
 /** A fee per trade or per contract: $0, $0.65, $4.95. */
 const fee = (v: number) => (Number.isInteger(v) ? `$${v}` : usd2(v));
 
@@ -149,13 +149,13 @@ export function partRows(d: Data, l: CostLine, i: CostInputs): Row[] {
     let note: string | null = null;
     if (p.key === "spread") {
       note = priceGap ? `${fact === "S&P 500 prices" ? `S&P${SP_GAP}500` : "Other-stock"} prices not reported`
-        : `${cents(l.spread) < 0 ? "below" : "above"} the fair price, on ${usd(i.size)} orders`;
+        : `${cents(l.spread) < 0 ? "below" : "above"} the midpoint, on ${usd(i.size)} orders`;
     } else if (unknown) note = null;
     else if (p.key === "commissions") note = `${said(i.trades, SPECS.trades)} at ${fee(f!.commission!)}`;
     else if (p.key === "optionsFees") note = `${said(i.options, SPECS.options)} at ${fee(f!.optionsFee!)}`;
     else if (p.key === "cashDrag" && best && f?.cashYield != null)
-      note = f.cashYield >= best.rate ? `earns ${rate(f.cashYield)}, the most of any broker` : `earns ${rate(f.cashYield)}; ${best.short} pays ${rate(best.rate)}`;
-    else if (p.key === "marginInterest") note = `${usd(i.margin)} at ${rate(f!.marginRate!)} a year`;
+      note = f.cashYield >= best.rate ? `earns ${rate(f.cashYield)}, ${mostOf(best)}` : `earns ${rate(f.cashYield)}; ${best.short} pays ${rate(best.rate)}`;
+    else if (p.key === "marginInterest") note = `${usd(i.margin)} at ${rate(f!.marginRate!)} a year, its rate for a $25,000 loan`;
     return { key: p.key, label: p.label, note, value: unknown ? unknownWord(fact!) : yearSaid(l[p.key]), unknown };
   });
 }
@@ -172,7 +172,7 @@ export function headline(l: CostLine): { text: string; pre: string; fig: string;
 
 /** "at least $9.80" for a line missing a part (what was counted, never rounded up), its own figure otherwise, a figure
  *  below zero in words ("$0.22 ahead"). */
-export const totalWords = (l: CostLine) => (l.gaps.length ? `at least ${l.total <= 0 ? "$0" : yearly(l.total)}` : yearSaid(l.total));
+export const totalWords = (l: CostLine) => (l.gaps.length ? `at least ${atLeast(l.total)}` : yearSaid(l.total));
 
 export interface Ranked {
   /** the brokers whose every part the visitor uses is confirmed, cheapest first: the only ones ranked */
@@ -191,7 +191,7 @@ export function rankAll(lines: CostLine[]): Ranked {
 export function poolClause(i: CostInputs): string {
   const facts = [i.trades > 0 && "commission", i.options > 0 && "options fee", i.idleCash > 0 && "interest on cash", i.margin > 0 && "margin rate"]
     .filter((x): x is string => !!x);
-  return facts.length ? `whose ${andList(facts)} ${facts.length > 1 ? "are" : "is"} confirmed` : "";
+  return facts.length ? "with every cost counted" : "";
 }
 /** "the 20 brokers whose commission is confirmed", "the one broker whose …". */
 export const pool = (n: number, clause: string) => `${n === 1 ? "the one broker" : `the ${n} brokers`}${clause ? ` ${clause}` : ""}`;
@@ -230,15 +230,18 @@ export function gapLine(r: Ranked, l: CostLine): { lead: string; who: string | n
 export function whyWords(d: Data, l: CostLine): string[] {
   const f = d.fees[l.id], s = l.short;
   const out: string[] = [];
-  const fees = l.missing.filter((m) => !m.endsWith("prices"));
-  if (fees.length && f && !f.retail) out.push(`${s} offers advisor-managed accounts only, with no public price list, so its fees aren't counted.`);
+  const fees = l.missing.filter((m) => !m.endsWith("prices") && m !== "account fee" && m !== "advisory fee");
+  if (l.missing.includes("account fee") && f?.planNote) out.push(f.planNote);
+  if (fees.length && priceListless(f)) out.push(`${s} works through financial advisors and its fees aren't recorded here, so they aren't counted.`);
   else for (const m of fees) {
     const what = m.startsWith("commission") ? "commission" : m.startsWith("options") ? "options fee" : m.startsWith("cash") ? "interest on cash" : "margin rate";
     out.push(m === "options (not offered)" ? `${s} doesn't offer options trading, so options aren't counted.`
       : paysNone(m) ? `${s} doesn't offer interest on cash, so its idle cash isn't counted.`
-        : m.endsWith("(varies)") ? `${s}'s ${what} varies by balance or program, so it isn't counted.`
+        : m === "margin rate (not offered)" ? `${s} doesn't offer margin loans, so margin isn't counted.`
+        : m.endsWith("(varies)") ? `${s}'s ${what} varies (by order size, balance or program), so it isn't counted.`
           : `${s}'s ${what} isn't confirmed, so it isn't counted.`);
   }
+  if (advisorLed(f) && !fees.length) out.push(advisorNote(s));
   for (const m of l.missing.filter((x) => x.endsWith("prices"))) {
     out.push(`${s} has no ${m === "S&P 500 prices" ? `S&P${SP_GAP}500` : "other-stock"} price report for orders this size, so those trades aren't counted.`);
   }

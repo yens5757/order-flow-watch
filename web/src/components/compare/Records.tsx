@@ -17,7 +17,8 @@ function amount(p: Pay): string {
     case "paid": return v(p.v);
     case "pays": return `Pays ${v(p.v)}`;
     case "zero": case "fees": return "Not paid";
-    case "missing": return "Not reported";
+    case "missing": return "Not shown";
+    case "absent": return "No figure";
     case "none": return "No report";
   }
 }
@@ -27,8 +28,9 @@ function note(p: Pay): string | null {
   switch (p.kind) {
     case "pays": return `to its trading firm, rather than being paid${late ? `; ${late}` : ""}`;
     case "fees": return `pays about ${payAmount(p)} in exchange fees${late ? `; ${late}` : ""}`;
-    case "missing": return "not in this quarter's payment report for these orders";
-    case "none": return "files no payment report of its own (another firm routes its orders)";
+    case "missing": return "its payment report doesn't name the firms that got these orders";
+    case "absent": return "its recent payment reports have no figure for these orders";
+    case "none": return "files no payment report of its own (another firm likely routes its orders)";
     default: return late;
   }
 }
@@ -42,7 +44,7 @@ export function PayCard({ f, pays }: { f: Filters; pays: [Firm, Pay][] }) {
           <div key={F.id}>
             <dt>{F.short}{note(p) && <small>{note(p)}</small>}</dt>
             <dd>
-              <span className={p.kind === "missing" || p.kind === "none" ? "unknown" : undefined}>{amount(p)}</span>
+              <span className={p.kind === "missing" || p.kind === "absent" || p.kind === "none" ? "unknown" : undefined}>{amount(p)}</span>
               {p.kind !== "none" && (
                 <a className="go" href={href(`${pagePath("trading-firms")}#${F.slug}`)}>
                   Details<span className="sr-only"> on what {F.short} is paid and where its orders go</span><Icon name="arrow" size={18} />

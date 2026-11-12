@@ -1,7 +1,7 @@
-// Cost by order size: both brokers across the Rule 605 size buckets under $200,000, in dollars above the fair price per
+// Cost by order size: both brokers across the Rule 605 size buckets under $200,000, in dollars above the midpoint per
 // $10,000 traded or as a share of the spread. One generated line says at how many sizes each one's customers paid less;
-// orders of $200,000 and over (a different market, far dearer everywhere) are named in the foot rather than drawn, so they
-// don't flatten the rest of the chart. The key is HTML above the chart, and "Show as a table" gives every number.
+// orders of $200,000 and over (a different market: dearer than smaller orders at most brokers on S&P 500 stocks, cheaper
+// at several on other stocks) are named in the foot rather than drawn, so they don't flatten the rest of the chart. The key is HTML above the chart, and "Show as a table" gives every number.
 import { useMemo, useState } from "react";
 import { EChart } from "../../charts/EChart";
 import { tip } from "../../charts/kit";
@@ -9,7 +9,7 @@ import { lines } from "../../charts/options";
 import { money } from "../../lib/broker";
 import { BUCKET_LABEL, execKey, SIZE_STEPS, type Data, type Filters, type Firm } from "../../lib/data";
 import { DOT, pct } from "../../lib/format";
-import { fairText } from "../../lib/metrics";
+import { midText } from "../../lib/metrics";
 import { useTheme } from "../../lib/theme";
 import { Card, ChartTable, Empty, Legend, Segmented } from "../ui";
 import { capital, ordersWord, stocksWord } from "./pair";
@@ -26,7 +26,7 @@ export function SizeCard({ d, f, A, B, monthName }: { d: Data; f: Filters; A: Fi
   const fmt = unit === "usd" ? money : (v: number) => pct(v, 0);
   // a figure for a reader (the tooltip, the table, the foot): in dollars, "$0.12 below" rather than a minus sign; the
   // axis keeps the sign, where the zero line shows it
-  const show = unit === "usd" ? fairText : fmt;
+  const show = unit === "usd" ? midText : fmt;
   // dollars above the midpoint on a $10,000 trade (the share of the spread × half the quoted spread), or the share itself
   const value = (F: Firm, bk: number): number | null => {
     const e = d.exec.get(execKey(F.id, f.month, f.sp, f.ot, bk));
@@ -64,7 +64,7 @@ export function SizeCard({ d, f, A, B, monthName }: { d: Data; f: Filters; A: Fi
   const foot = big.length
     ? `Orders of $200,000 and over are left out of the chart: ${big.map(([F, v]) => `${show(v!)} at ${F.short}`).join(" and ")} ${unitWords}.`
     : null;
-  const label = `Cost by order size, ${A.short} and ${B.short}, ${unit === "usd" ? "dollars above the fair price per $10,000 traded" : "share of the spread paid"}`;
+  const label = `Cost by order size, ${A.short} and ${B.short}, ${unit === "usd" ? "dollars above the midpoint per $10,000 traded" : "share of the spread paid"}`;
 
   return (
     <Card title="Cost by order size" className="cmp-size" sub={`${capital(stocksWord(f.sp))}${DOT}${ordersWord(f.ot)}${DOT}${monthName}`}

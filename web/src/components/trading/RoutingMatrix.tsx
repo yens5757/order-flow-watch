@@ -6,7 +6,7 @@
 // rows are never Tab stops. The table scrolls sideways inside the card with the names pinned.
 import { useRef, useState, type MouseEvent } from "react";
 import { andList } from "../../lib/broker";
-import { nameOf, SP_LABEL, type Data, type Filters } from "../../lib/data";
+import { nameOf, SP_LABEL, type Data, type Filters, type Firm } from "../../lib/data";
 import { DOT, quarterLong } from "../../lib/format";
 import { Card, Empty, Info, Segmented, Switch, useSideScroll } from "../ui";
 import { centsCell, quarterName, shareCell, trim } from "./names";
@@ -24,8 +24,19 @@ export function RoutingMatrix({ d, f, set, pick }: { d: Data; f: Filters; set: (
   const top = [...tot].filter(([, s]) => s >= 15).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([v]) => v);
   const cols = metric === "share" && tot.size > top.length ? [...top, "Other"] : top;
   // in alphabetical order, so a visitor finds their broker
-  const brs = brokers.filter((b) => rows.some((v) => v.crd === b.crd && (v.share[f.ot] ?? 0) > 0))
-    .sort((a, b) => a.short.localeCompare(b.short));
+  // a broker whose report names venues for almost none of these orders has no rate for the quarter (build_site.py
+  // MIN_LISTED) and no row to read: it is named under the table, never counted among "these N brokers"
+  const rated = (b: Firm) => d.pay.get(`${b.crd}|${f.quarter}|${f.sp}`)?.[f.ot] != null;
+  const filed = (b: Firm) => rows.some((v) => v.crd === b.crd);
+  const brs = brokers.filter((b) => filed(b) && rated(b)).sort((a, b) => a.short.localeCompare(b.short));
+  // named only when the report lists some share of these orders; a broker with no such orders at all (Cash App has no
+  // marketable limit orders) is simply not in the table
+  const listed = (b: Firm) => d.payListed.get(`${b.crd}|${f.quarter}|${f.sp}`)?.[f.ot]
+    ?? rows.filter((v) => v.crd === b.crd).reduce((a, v) => a + (v.share[f.ot] ?? 0), 0);
+  const unnamed = brokers.filter((b) => filed(b) && !rated(b) && listed(b) > 0);
+  // a filing shown with its signs corrected for this quarter and stock group (meta.signFixed)
+  const seg = f.sp === "Y" ? "SP500" : "OtherStocks";
+  const fixed = brs.filter((b) => (d.meta.signFixed ?? []).some(([id, q, s]) => id === b.id && q === f.quarter && s === seg));
   // cents per 100 shares this broker is paid by this firm (null when it sends the firm nothing)
   const rate = (crd: string | null, venue: string) => {
     const v = rows.find((r) => r.crd === crd && r.venue === venue);
@@ -53,7 +64,7 @@ export function RoutingMatrix({ d, f, set, pick }: { d: Data; f: Filters; set: (
   // brokers that filed the quarter before but not this one yet (the latest quarter only): named, never dropped silently
   const prevQ = d.meta.quarters[d.meta.quarters.indexOf(f.quarter) - 1];
   const late = f.quarter === d.meta.quarter && prevQ
-    ? brokers.filter((b) => !brs.includes(b) && d.venues.some((v) => v.crd === b.crd && v.q === prevQ && v.sp === f.sp && (v.share[f.ot] ?? 0) > 0))
+    ? brokers.filter((b) => !filed(b) && d.venues.some((v) => v.crd === b.crd && v.q === prevQ && v.sp === f.sp && (v.share[f.ot] ?? 0) > 0))
     : [];
 
   const orders = f.ot === "M" ? "market orders" : "marketable limit orders";
@@ -73,7 +84,9 @@ export function RoutingMatrix({ d, f, set, pick }: { d: Data; f: Filters; set: (
 
   const notes = [
     metric === "pay" && negative ? "Below zero: the broker paid the firm." : null,
-    late.length ? `Not filed for ${quarterName(f.quarter)} yet: ${andList(late.map((b) => b.short))}.` : null,
+    late.length ? `Not published for ${quarterName(f.quarter)} yet: ${andList(late.map((b) => b.short))}.` : null,
+    fixed.length ? `${andList(fixed.map((b) => `${b.short}'s`))} report shows these payments below zero, against its own text: shown corrected.` : null,
+    unnamed.length ? `Not shown: ${andList(unnamed.map((b) => `${b.short}'s`))} report doesn't name the firms that got these orders.` : null,
     brs.length ? "A broker's name opens its own breakdown below." : null,
   ].filter(Boolean);
 

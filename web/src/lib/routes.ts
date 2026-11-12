@@ -223,7 +223,7 @@ export function describeRoute(data: Data | Raw, path: string, search: string): {
   const when = monthLong(d.meta.month);
   // above, below or at, decided on the whole cents shown, as the broker page decides it
   const side = (v: number) => (cents(v) < 0 ? "below" : cents(v) > 0 ? "above" : "at");
-  const fair = (v: number) => `${money(Math.abs(v))} ${side(v)} the fair price`;
+  const fromMid = (v: number) => `${money(Math.abs(v))} ${side(v)} the midpoint`;
   const cost = (f: Firm) => metric(d, f, s).cost10k;
   let text: string, description: string;
   switch (r.page) {
@@ -231,8 +231,8 @@ export function describeRoute(data: Data | Raw, path: string, search: string): {
       // a linked explorer view names its measure; the bare page (and the pre-rendered one) names the page
       const m = new URLSearchParams(search).get("m");
       const M = m && m in METRICS ? METRICS[m as MetricKey] : null;
-      text = M ? `${M.label}: every US broker compared` : "Compare US brokers: the prices they get you, their fees and what they are paid";
-      description = "Every US broker's trade prices, payments and fees in one sortable table, from the reports they must publish by law.";
+      text = M ? `${M.label}: ${d.brokers.length} US brokers compared` : "Compare US brokers: the prices they get you, their fees and what they are paid";
+      description = `${d.brokers.length} US brokers' trade prices, payments and fees in one sortable table, from the reports they must publish by law.`;
       break;
     }
     case "broker": {
@@ -247,8 +247,8 @@ export function describeRoute(data: Data | Raw, path: string, search: string): {
       description = c == null
         ? `${r.firm.short}: its fees, what it is paid for orders and where its prices rank, from the reports US brokers must publish.`
         : r.firm.type === "clearing_firm"
-          ? `${r.firm.short} is a clearing firm: orders it handled cost ${fair(c)} per $10,000 of S&P 500 stocks traded in ${when}, from the reports US brokers must publish.`
-          : `${r.firm.short}'s customers paid ${fair(c)} per $10,000 of S&P 500 stocks traded in ${when}${p ? `, ${rankWords(places, p)} brokers` : ""}. Yearly cost, payments and fees.`;
+          ? `${r.firm.short} is a clearing firm: orders it handled cost ${fromMid(c)} per $10,000 of S&P 500 stocks traded in ${when}, from the reports US brokers must publish.`
+          : `${r.firm.short}'s customers paid ${fromMid(c)} per $10,000 of S&P 500 stocks traded in ${when}${p ? `, ${rankWords(places, p)} brokers` : ""}. Yearly cost, payments and fees.`;
       break;
     }
     // the bare "compare/" page (the nav link) is a page of its own, not a second copy of the default pair's page
@@ -256,15 +256,15 @@ export function describeRoute(data: Data | Raw, path: string, search: string): {
       text = r.explicit ? `${r.a.short} vs ${r.b.short}: prices, fees and what you'd pay` : "Compare two US brokers side by side: prices, fees and what you'd pay";
       const ca = cost(r.a), cb = cost(r.b);
       description = !r.explicit
-        ? "Pick any two of 25 US brokers and compare trade prices, fees, payment for order flow and registration side by side."
+        ? `Pick any two of ${d.brokers.length} US brokers and compare trade prices, fees, payment for order flow and registration side by side.`
         : ca != null && cb != null
-          ? `${when}, per $10,000 traded: ${r.a.short} customers paid ${fair(ca)}, ${r.b.short} customers ${money(Math.abs(cb))} ${side(cb)}. Fees and yearly cost compared.`
+          ? `${when}, per $10,000 of S&P 500 stocks traded: ${r.a.short} customers paid ${fromMid(ca)}, ${r.b.short} customers ${money(Math.abs(cb))} ${side(cb)}. Fees and yearly cost compared.`
           : `${r.a.short} vs ${r.b.short}: trade prices, fees, payment for order flow and registration side by side.`;
       break;
     }
     case "calculator":
       text = "Brokerage cost calculator: what your broker costs you per year";
-      description = "Enter how you trade and see what each US broker would cost you a year: trade prices, commissions, options fees, idle cash and margin.";
+      description = `Enter how you trade and see what each of ${d.brokers.length} US brokers would cost you a year: trade prices, commissions, options fees, idle cash and margin.`;
       break;
     case "trading-firms":
       text = "Which trading firms handle retail orders, and how good their prices are";
@@ -272,11 +272,11 @@ export function describeRoute(data: Data | Raw, path: string, search: string): {
       break;
     case "how-we-measure":
       text = "How we measure brokers";
-      description = "Where the numbers come from (SEC Rules 605 and 606), what share of the spread means, and what the data can't show.";
+      description = "Where the numbers come from (SEC Rules 605 and 606), what distance from the midpoint means, and what the data can't show.";
       break;
     case "firms":
-      text = "Every firm that publishes a monthly price report (SEC Rule 605)";
-      description = "Every firm that publishes a monthly SEC Rule 605 price report, with the share of the spread its customers paid.";
+      text = "The monthly price reports read here (SEC Rule 605)";
+      description = "The monthly SEC Rule 605 price reports this site reads, firm by firm, with how far from the midpoint to the quoted price each firm's customers paid.";
       break;
   }
   return { title: `${text} · ${SITE_NAME}`, description, canonical };

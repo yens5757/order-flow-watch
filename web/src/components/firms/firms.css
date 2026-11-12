@@ -20,7 +20,7 @@
 .af-rname b { font-weight: 600; text-wrap: balance; }
 .af-rname span { margin-top: 2px; font-size: var(--fs-1); color: var(--ink-2); }
 .af-rail { position: relative; height: calc(var(--rc) + 44px); transition: height .4s var(--ease-out); }
-/* hairline gridlines at round shares of the spread; 0% (the fair price) a shade firmer */
+/* hairline gridlines at round shares of the spread; 0% (the midpoint) a shade firmer */
 .af-gl { position: absolute; top: 0; bottom: 0; left: var(--x); width: 1px; margin-left: -.5px; background: var(--border); transition: left .8s var(--ease-out); }
 .af-gl.zero { background: var(--baseline); }
 .af-track { position: absolute; left: 0; right: 0; top: calc(var(--rc) - 4px); height: 8px; border-radius: 999px; background: var(--track); transition: top .4s var(--ease-out); }

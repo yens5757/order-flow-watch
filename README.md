@@ -30,7 +30,7 @@ own URL (paths relative to the site root; old `#/...` links redirect to them):
 - **Broker pages** (`brokers/<slug>/`, e.g. `brokers/robinhood/`): the report card plus a fees card (stock
   commission, options fee per contract, margin rate, interest on idle cash, transfer-out fee) and a trust card
   (FINRA BrokerCheck link by CRD, SIPC membership).
-- **Execution speed**: average execution time from Rule 605, in milliseconds, as a measure in the explorer
+- **Time to fill**: average execution time from Rule 605, in milliseconds, as a measure in the explorer
   (`brokers/?m=speed`) next to the fee measures.
 
 Plus market-maker comparisons, every Rule 605 reporter, and the statistics behind each claim. Options trading is
@@ -42,26 +42,34 @@ outside Rule 605, so the site compares options fees but not options fills.
 
 ## Findings so far
 
-September 2026 fills (Rule 605), July–September 2026 payments (Rule 606; April–June for Cash App and Public, which had not
-filed yet), 25 retail brokers (19 also report payments)
+September 2026 fills (Rule 605), July–September 2026 payments (Rule 606; April–June for Public, whose latest report
+is not in FINRA's files yet), 25 retail brokers (19 also report payments)
 and 8 market makers (Citadel, Virtu, GTS, G1, Jane Street, HRT, Two Sigma, Jump):
 
 - **Payment predicts worse prices mostly through what customers trade.** Rank correlation between the share of
-  the spread a broker is paid and the share its customers pay: +0.32 (S&P 500, p = 0.19) and +0.57 (other
+  the spread a broker is paid and the share its customers pay: +0.36 (S&P 500, p = 0.14) and +0.57 (other
   stocks, p = 0.01). Holding the share price customers trade equal, neither is statistically significant
-  (+0.22 / +0.41, p = 0.38 / 0.10): the brokers paid most have customers in cheap, wide-spread stocks. The
+  (+0.15 / +0.41, p = 0.57 / 0.10): the brokers paid most have customers in cheap, wide-spread stocks. The
   other-stocks link weakens but does not vanish, so treat it as unresolved rather than ruled out. On the same stock ×
-  lot size × order size cells (the comparison below), payment vs the same-stock gap is +0.25 (S&P 500, p = 0.30) and
-  +0.43 (other stocks, p = 0.07) across 19 brokers; without Cash App, the most influential broker (it pays its
-  wholesaler rather than being paid), +0.47 (p = 0.05) and +0.63 (p < 0.01). Full table: the statistics card at the
-  bottom of fillsandfees.com/how-we-measure/. An early 8-broker version showed ~0.87; that was small-sample luck.
+  lot size × order size cells (the comparison below), payment vs the same-stock gap is +0.32 (S&P 500, p = 0.19) and
+  +0.43 (other stocks, p = 0.07).
+- **That answer is sensitive to one broker.** Without Cash App (it pays its wholesaler rather than being paid, and its
+  customers get some of the worst prices) five of the six payment tests pass 0.05 (on the same stocks: +0.57, p = 0.02,
+  and +0.63, p < 0.01). No other single broker changes a verdict, and in August the same removal changed none. The site
+  says so next to the result. Interactive Brokers' S&P 500 payment is left out: its report names a venue for only
+  0.1% of those orders. Full table (20 tests, with a Holm correction for running that many): the statistics card at
+  the bottom of fillsandfees.com/how-we-measure/. An early 8-broker version showed ~0.87; that was small-sample luck.
 - **Broker differences are real on the same stocks.** Comparing brokers on the same stock × lot size × order
   size (detailed 605 reports): Fidelity's customers pay 15 points of the spread less than peers; Cash App's,
-  eToro's, moomoo's and Coinbase's about 45 points more, and Interactive Brokers' 25 points more.
+  eToro's, moomoo's and Coinbase's about 45 points more, and Interactive Brokers' 25 points more. Stocks are split
+  into S&P 500 and other by the index on the first day of the report month; with that list each firm's summary report
+  is reproduced from its detailed report to five decimals, which the build checks every week.
 - **Routing doesn't explain it.** A broker's mix of market makers predicts almost none of its same-stock
-  gap (−0.06 on S&P 500 stocks). The same market makers fill different brokers' customers at very different prices.
-- **Clientele does.** Brokers whose customers make bigger trades get better prices on the same stocks
-  (−0.65 / −0.68, p ≤ 0.001).
+  gap (+0.13 on S&P 500 stocks, p = 0.66). The same market makers fill different brokers' customers at very different prices.
+- **Clientele does, or how orders are handled.** Brokers whose customers make bigger trades get better prices on the
+  same stocks (−0.65 / −0.68, p ≤ 0.001), also with share price held equal. They are largely the brokers whose orders
+  take longer to fill (−0.69 / −0.61), and the data can't tell the two apart: with either one held equal, the other
+  stays significant in only one of the two stock groups.
 - **Market makers differ too.** On the same S&P 500 stocks and order sizes Citadel fills 23 points of the spread better than
   the other market makers; Jump's retail desk 32 points worse.
 - **Most of the money is in options** (~70% of payments), which Rule 605 doesn't cover. Payments to the
@@ -69,7 +77,8 @@ and 8 market makers (Citadel, Virtu, GTS, G1, Jane Street, HRT, Two Sigma, Jump)
 
 ## Conclusion
 
-Brokers that are paid more for their customers' orders don't give reliably worse prices. They look worse at
+Brokers that are paid more for their customers' orders don't give reliably worse prices (a result that one broker,
+Cash App, decides: see above). They look worse at
 first only because their customers trade cheap, wide-spread stocks; compared on similarly priced stocks, the link
 weakens below statistical significance (for stocks outside the S&P 500 a weaker link may remain). Brokers still differ a lot on the same stocks and order sizes, and the size of their customers' orders explains that
 far better than payment does.
@@ -104,7 +113,7 @@ python fetch_finra_606.py
 python fetch_s3_605.py --all-firms --summary-only   # summaries for every firm
 python fetch_s3_605.py                              # detailed per-stock reports, tracked firms
 python fetch_mm_605.py                              # Virtu + Jane Street (Citadel: download by hand)
-python fetch_context.py                             # S&P 500 list, symbols, VIX, FINRA OTC, SEC EDGAR
+python fetch_context.py                             # S&P 500 members per report month, symbols, VIX, FINRA OTC, SEC EDGAR
 python parse_605_summary.py
 python parse_606.py
 python parse_605_detail.py
@@ -126,8 +135,9 @@ installed `playwright-core` package (it is not a dependency of the site).
 
 Fees are not in the SEC reports. `fees.csv` holds them by hand, one row per broker: stock commission, options fee
 per contract, margin rate at $25,000, interest on idle cash, full transfer-out fee, CRD and SIPC membership, with
-the `source_urls` they came from, a `checked_on` date (2026-11-01; the site shows the latest as "fees checked"),
-a `confidence` grade and notes. A blank cell means the figure could not be confirmed on the broker's own pages
+the `source_urls` they came from, a `checked_on` date (the site shows the latest as "fees checked"),
+a `confidence` grade, working notes, and two sentences the site prints: `public_note` (which plan or entity the row
+is about) and `plan_fee_note` (a plan fee nobody can avoid, which makes that broker's yearly figure a minimum). A blank cell means the figure could not be confirmed on the broker's own pages
 (several pricing pages cannot be read by scripts), and the site shows it as missing rather than guessing; `NA`
 means the broker has no such product (Stash, Cash App and Wealthfront offer no options), shown as "not offered"; `VAR` means the rate depends on a balance tier, a program or a
 separate product (IBKR's tiered cash interest, Merrill's quote-only margin), shown as "varies".

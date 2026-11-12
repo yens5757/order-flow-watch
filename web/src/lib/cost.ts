@@ -48,7 +48,7 @@ export type PartKey = "spread" | "commissions" | "optionsFees" | "cashDrag" | "m
  *  (deutan OKLab ΔE 6.1 light, 1.6 dark), unseen while every confirmed commission is $0. */
 export const PARTS: { key: PartKey; label: string; slot: number; facts: string[] }[] = [
   { key: "spread", label: "Trade prices", slot: 1, facts: ["S&P 500 prices", "other-stock prices"] },
-  { key: "commissions", label: "Commissions", slot: 2, facts: ["commission"] },
+  { key: "commissions", label: "Commissions", slot: 2, facts: ["commission", "commission (varies)"] },
   { key: "optionsFees", label: "Options fees", slot: 6, facts: ["options fee", "options (not offered)"] },
   { key: "cashDrag", label: "Idle cash", slot: 4, facts: ["cash yield"] },
   { key: "marginInterest", label: "Margin interest", slot: 3, facts: ["margin rate"] },
@@ -82,14 +82,11 @@ export function annualCost(d: Data, inp: CostInputs): CostLine[] {
   const lines: CostLine[] = [];
   for (const f of d.brokers) {
     const missing: string[] = [];
-    // $ paid above the fair price per $ traded in one stock group; the all-sizes row stands in when a sub-$200k bucket has no
-    // data, never for $200k+ orders (a different market: prices there are far worse, so the small-order average would flatter)
+    // $ paid above the midpoint per $ traded in one stock group, from the report's own row for orders this size. A broker
+    // with no such row has no figure (its all-sizes average once stood in: Albert's, from $400 orders, for $100,000 ones)
     const perDollar = (sp: Sp): number | null => {
-      for (const bucket of b < 200000 ? [b, 199999] : [b]) {
-        const c = metric(d, f, { ...base, sp, b: bucket }).cost10k;
-        if (c != null && Number.isFinite(c)) return c / 1e4;
-      }
-      return null;
+      const c = metric(d, f, { ...base, sp, b }).cost10k;
+      return c != null && Number.isFinite(c) ? c / 1e4 : null;
     };
     let spread = 0, known = false;
     for (const sp of ["Y", "N"] as Sp[]) {
@@ -102,17 +99,21 @@ export function annualCost(d: Data, inp: CostInputs): CostLine[] {
     if (!known) continue; // no 605 cost for any stock group the visitor trades: nothing to estimate
 
     const fee = d.fees[f.id];
+    // a plan the broker requires (Stash: $12 a month) is not in the figure: the year is then a minimum, never ranked
+    if (fee?.planNote) missing.push("account fee");
+    // a broker that opens accounts through an advisor: an advisory fee may come on top, so the year is a minimum too
+    if (fee && !fee.retail) missing.push("advisory fee");
     // a part only counts as missing when the visitor actually uses it (no options traded = no options fee needed)
     const part = (amount: number, rate: number | null, fact: string) => {
       if (amount === 0) return 0;
       if (rate == null) { missing.push(fact); return 0; }
       return amount * rate;
     };
-    const commissions = part(trades, fee?.commission ?? null, "commission");
-    const optionsFees = part(options, fee?.optionsFee ?? null, fee?.notOffered.includes("optionsFee") ? "options (not offered)" : "options fee");
+    const commissions = part(trades, fee?.commission ?? null, fee?.varies.includes("commission") ? "commission (varies)" : "commission");
+    const optionsFees = part(options, fee?.optionsFee ?? null, fee?.notOffered.includes("optionsFee") ? "options (not offered)" : fee?.varies.includes("optionsFee") ? "options fee (varies)" : "options fee");
     const cashDrag = part(idleCash, bestYield != null && fee?.cashYield != null ? (bestYield - fee.cashYield) / 100 : null,
       fee?.notOffered.includes("cashYield") ? "cash yield (not offered)" : fee?.varies.includes("cashYield") ? "cash yield (varies)" : "cash yield");
-    const marginInterest = part(margin, fee?.marginRate != null ? fee.marginRate / 100 : null, fee?.varies.includes("marginRate") ? "margin rate (varies)" : "margin rate");
+    const marginInterest = part(margin, fee?.marginRate != null ? fee.marginRate / 100 : null, fee?.notOffered.includes("marginRate") ? "margin rate (not offered)" : fee?.varies.includes("marginRate") ? "margin rate (varies)" : "margin rate");
     lines.push({
       id: f.id, name: f.name, short: f.short,
       total: spread + commissions + optionsFees + cashDrag + marginInterest,
